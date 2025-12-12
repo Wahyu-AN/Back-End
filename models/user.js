@@ -1,5 +1,9 @@
+// D:\Projek Sofware Project\back end\models\user.js
 import { DataTypes } from "sequelize";
 import { sequelize } from "../config/database.js";
+
+// HAPUS IMPORT UserLocation DARI SINI AGAR TIDAK LOOPING
+// import UserLocation from "./user_location.js"; <--- HAPUS INI
 
 const User = sequelize.define(
   "User",
@@ -38,12 +42,10 @@ const User = sequelize.define(
     reset_token: {
       type: DataTypes.STRING,
       allowNull: true,
-      field: "reset_token", // pastikan nama kolom cocok dengan DB
     },
     reset_token_expires_at: {
       type: DataTypes.DATE,
       allowNull: true,
-      field: "reset_token_expires_at",
     },
   },
   {
@@ -53,5 +55,8 @@ const User = sequelize.define(
     updatedAt: "updated_at",
   }
 );
+
+// HAPUS RELASI DI BAWAH INI DARI FILE INI
+// User.hasOne(...) <--- HAPUS/PINDAHKAN KODE INI
 
 export default User;

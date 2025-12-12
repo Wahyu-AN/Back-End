@@ -7,26 +7,49 @@ const SECRET_KEY = crypto
   .digest();
 const IV_LENGTH = 16;
 
-// Encrypt
+// Encrypt (BASE64)
 export function encrypt(text) {
-  // Pastikan text selalu string
   if (text === undefined || text === null) text = "";
   if (typeof text !== "string") text = String(text);
 
   const iv = crypto.randomBytes(IV_LENGTH);
   const cipher = crypto.createCipheriv(ALGORITHM, SECRET_KEY, iv);
-  let encrypted = cipher.update(text, "utf8", "hex");
-  encrypted += cipher.final("hex");
+
+  let encrypted = cipher.update(text, "utf8", "base64");
+  encrypted += cipher.final("base64");
+
   return iv.toString("hex") + ":" + encrypted;
 }
 
-// Decrypt
+// utils/cryptoUtils.js
+
 export function decrypt(encryptedText) {
-  if (!encryptedText) return "";
-  const [ivHex, encrypted] = encryptedText.split(":");
-  const iv = Buffer.from(ivHex, "hex");
-  const decipher = crypto.createDecipheriv(ALGORITHM, SECRET_KEY, iv);
-  let decrypted = decipher.update(encrypted, "hex", "utf8");
-  decrypted += decipher.final("utf8");
-  return decrypted;
+  // 1. Cek validitas format dasar (harus ada titik dua)
+  if (
+    !encryptedText ||
+    typeof encryptedText !== "string" ||
+    !encryptedText.includes(":")
+  ) {
+    return null;
+  }
+
+  try {
+    const [ivHex, encrypted] = encryptedText.split(":");
+
+    // 2. Cek apakah hasil split valid
+    if (!ivHex || !encrypted) return null;
+
+    const iv = Buffer.from(ivHex, "hex");
+    const decipher = crypto.createDecipheriv(ALGORITHM, SECRET_KEY, iv);
+
+    // 3. Lakukan update dan final DALAM satu blok try
+    let decrypted = decipher.update(encrypted, "base64", "utf8");
+    decrypted += decipher.final("utf8");
+
+    return decrypted;
+  } catch (error) {
+    // 4. Jika error, return null (JANGAN CRASH SERVER)
+    // console.error("Gagal decrypt data spesifik, skip...");
+    return null;
+  }
 }

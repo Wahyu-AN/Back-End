@@ -42,7 +42,7 @@ export const register = async (request, h) => {
 };
 
 // =======================
-// LOGIN
+// LOGIN (DIPERBAIKI: Anti-Undefined Role)
 // =======================
 export const login = async (request, h) => {
   const { email, password } = request.payload;
@@ -51,9 +51,16 @@ export const login = async (request, h) => {
     const users = await User.findAll();
     let foundUser = null;
 
+    // Loop decrypt manual (karena enkripsi custom)
     for (const user of users) {
       const decEmail = decrypt(user.email);
       const decPassword = decrypt(user.password);
+
+      // Jika gagal decrypt, skip
+      if (!decEmail || !decPassword) {
+        continue;
+      }
+
       if (decEmail === email && decPassword === password) {
         foundUser = user;
         break;
@@ -64,16 +71,28 @@ export const login = async (request, h) => {
       return h.response({ error: "Email atau password salah" }).code(401);
     }
 
+    // --- PERBAIKAN MULAI DI SINI ---
+    // 1. Debugging: Lihat apa isi role di database
+    console.log(
+      `[LOGIN DEBUG] User ID: ${foundUser.id} | Role Mentah DB: '${foundUser.role}'`
+    );
+
+    // 2. Fallback: Jika role kosong/null/undefined, paksa jadi "Pengunjung"
+    // Ini mencegah token berisi "undefined"
+    const finalRole = foundUser.role || "Pengunjung";
+
+    // 3. Buat Token dengan Role yang PASTI ADA
     const token = jwt.sign(
       {
         id: foundUser.id,
-        role: foundUser.role,
+        role: finalRole, // Gunakan finalRole, BUKAN foundUser.role
         email: decrypt(foundUser.email),
         nama_user: decrypt(foundUser.nama_user || ""),
       },
       process.env.JWT_SECRET,
       { expiresIn: "2h" }
     );
+    // --- PERBAIKAN SELESAI ---
 
     return h
       .response({
@@ -81,7 +100,7 @@ export const login = async (request, h) => {
         token,
         user: {
           id: foundUser.id,
-          role: foundUser.role,
+          role: finalRole, // Kirim role yang sudah divalidasi ke frontend
           email: decrypt(foundUser.email),
           nama_user: decrypt(foundUser.nama_user || ""),
         },
@@ -253,7 +272,7 @@ export const verifyResetToken = async (request, h) => {
 };
 
 // ====================================================================
-// =============== GOOGLE LOGIN (DITAMBAHKAN TANPA MERUSAK KODE) =======
+// =============== GOOGLE LOGIN =======================================
 // ====================================================================
 export const googleLogin = async (request, h) => {
   try {

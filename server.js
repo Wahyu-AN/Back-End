@@ -1,19 +1,25 @@
 import Hapi from "@hapi/hapi";
 import Inert from "@hapi/inert";
 import Path from "path";
-import { fileURLToPath } from "url"; // Tambahan untuk path handling
-import fs from "fs"; // <<< TAMBAHAN
+import { fileURLToPath } from "url";
+import fs from "fs";
 
 import { connectDB } from "./config/database.js";
+import { defineAssociations } from "./config/associations.js";
+
 import authRoutes from "./routes/authRoutes.js";
 import userRoutes from "./routes/userRoutes.js";
 import headerRoutes from "./routes/headerRoutes.js";
 import homeRoutes from "./routes/homeRoutes.js";
 import tentangRoutes from "./routes/tentangRoutes.js";
-
-// Import Routes Baru
-import collectionHeaderRoutes from "./routes/collectionHeaderRoutes.js"; // <<< TAMBAHAN
-import productRoutes from "./routes/productRoutes.js"; // <<< TAMBAHAN
+import collectionHeaderRoutes from "./routes/collectionHeaderRoutes.js";
+import productRoutes from "./routes/productRoutes.js";
+import kontakRoutes from "./routes/kontakRoutes.js";
+import footerRoutes from "./routes/footerRoutes.js";
+import categoryRoutes from "./routes/categoryRoutes.js";
+import productItemRoutes from "./routes/productItemRoutes.js";
+import locationRoutes from "./routes/locationRoutes.js";
+import { adminRoutes } from "./routes/adminRoutes.js"; // <<< IMPORT BARU: ROUTE ADMIN
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = Path.dirname(__filename);
@@ -24,7 +30,7 @@ const init = async () => {
     host: "localhost",
     routes: {
       cors: {
-        origin: ["http://localhost:5173"], // React frontend
+        origin: ["http://localhost:5173"],
         credentials: true,
         headers: [
           "Accept",
@@ -47,48 +53,23 @@ const init = async () => {
     },
   });
 
-  // Register plugin inert untuk static files
   await server.register(Inert);
 
-  // Koneksi ke database
   await connectDB();
+  defineAssociations();
+  console.log("✅ Database Associations defined...");
 
-  // Pastikan folder upload Product ada  <<<=== TAMBAHAN
   const uploadDir = Path.join(__dirname, "assets", "Product");
   if (!fs.existsSync(uploadDir)) {
     fs.mkdirSync(uploadDir, { recursive: true });
   }
 
-  // Route dasar
   server.route({
     method: "GET",
     path: "/",
     handler: () => ({ message: "Server berjalan 🚀" }),
   });
 
-  // Preflight OPTIONS
-  server.route({
-    method: "OPTIONS",
-    path: "/{any*}",
-    handler: (request, h) =>
-      h
-        .response()
-        .header("Access-Control-Allow-Origin", "http://localhost:5173")
-        .header(
-          "Access-Control-Allow-Headers",
-          "Accept, Authorization, Content-Type, If-None-Match, Accept-Language"
-        )
-        .header(
-          "Access-Control-Allow-Methods",
-          "GET, POST, PUT, DELETE, OPTIONS"
-        )
-        .header("Access-Control-Allow-Credentials", "true")
-        .code(200),
-  });
-
-  // ==========================
-  // STATIC FOLDER: /assets/*
-  // ==========================
   server.route({
     method: "GET",
     path: "/assets/{param*}",
@@ -101,29 +82,25 @@ const init = async () => {
     },
   });
 
-  // Routes Lama
+  // Register All Routes
   server.route(authRoutes);
   server.route(userRoutes);
   server.route(headerRoutes);
   server.route(homeRoutes);
   server.route(tentangRoutes);
-
-  // ==========================
-  // ROUTES BARU DITAMBAHKAN
-  // ==========================
-  server.route(collectionHeaderRoutes); // <<< TAMBAHAN
-  server.route(productRoutes); // <<< TAMBAHAN
-
-  console.log("📍 Routes yang terdaftar:");
-  server
-    .table()
-    .forEach((r) => console.log(`- ${r.method.toUpperCase()} ${r.path}`));
+  server.route(kontakRoutes);
+  server.route(footerRoutes);
+  server.route(collectionHeaderRoutes);
+  server.route(productRoutes);
+  server.route(categoryRoutes);
+  server.route(productItemRoutes);
+  server.route(locationRoutes);
+  server.route(adminRoutes); // <<< REGISTER BARU: ROUTE ADMIN
 
   await server.start();
   console.log(`✅ Server running at: ${server.info.uri}`);
 };
 
-// Error global
 init().catch((err) => {
   console.error("❌ Server gagal dijalankan:", err);
   process.exit(1);
