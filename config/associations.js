@@ -1,48 +1,68 @@
 import User from "../models/user.js";
-import Category from "../models/categories.js";
+import UserLocation from "../models/user_location.js";
+import Location from "../models/locations.js";
 import Product from "../models/products.js";
+import Category from "../models/categories.js"; // Assuming you have this
 import Color from "../models/colors.js";
 import ProductItem from "../models/product_items.js";
-import Location from "../models/locations.js";
-import UserLocation from "../models/user_location.js";
+import ProductItemStatusHistory from "../models/product_item_status_history.js";
+import ItemLocationHistory from "../models/item_location_history.js";
 import AdminStatus from "../models/admin_status.js";
 
 export const defineAssociations = () => {
-  // 1. User & Category
-  User.hasMany(Category, { foreignKey: "users_id", onDelete: "CASCADE" });
-  Category.belongsTo(User, { foreignKey: "users_id" });
-
-  // 2. Category & Product
-  Category.hasMany(Product, { foreignKey: "category_id", onDelete: "CASCADE" });
-  Product.belongsTo(Category, { foreignKey: "category_id" });
-
-  // 3. Product & Color
-  Product.hasMany(Color, { foreignKey: "product_id", onDelete: "CASCADE" });
-  Color.belongsTo(Product, { foreignKey: "product_id" });
-
-  // 4. Product Items
-  Product.hasMany(ProductItem, {
-    foreignKey: "product_id",
-    onDelete: "CASCADE",
-  });
-  ProductItem.belongsTo(Product, { foreignKey: "product_id" });
-
-  Color.hasMany(ProductItem, { foreignKey: "color_id", onDelete: "CASCADE" });
-  ProductItem.belongsTo(Color, { foreignKey: "color_id" });
-
-  // ============================================
-  // 5. RELASI ADMIN MANAGEMENT
-  // ============================================
-
-  // User <-> AdminStatus (1:1)
-  User.hasOne(AdminStatus, { foreignKey: "user_id", onDelete: "CASCADE" });
-  AdminStatus.belongsTo(User, { foreignKey: "user_id" });
-
-  // User <-> UserLocation (1:1)
-  User.hasOne(UserLocation, { foreignKey: "user_id", onDelete: "CASCADE" });
+  // --- USER & LOCATION & ADMIN STATUS ---
+  User.hasOne(UserLocation, { foreignKey: "user_id" });
   UserLocation.belongsTo(User, { foreignKey: "user_id" });
 
-  // UserLocation <-> Location (Many:1)
   UserLocation.belongsTo(Location, { foreignKey: "location_id" });
   Location.hasMany(UserLocation, { foreignKey: "location_id" });
+
+  User.hasOne(AdminStatus, { foreignKey: "user_id" });
+  AdminStatus.belongsTo(User, { foreignKey: "user_id" });
+
+  // --- PRODUCT CATALOG ---
+  Category.hasMany(Product, { foreignKey: "category_id" });
+  Product.belongsTo(Category, { foreignKey: "category_id" });
+
+  Product.hasMany(Color, { foreignKey: "product_id" });
+  Color.belongsTo(Product, { foreignKey: "product_id" });
+
+  // --- PRODUCT ITEMS (INVENTORY) ---
+  Product.hasMany(ProductItem, { foreignKey: "product_id" });
+  ProductItem.belongsTo(Product, { foreignKey: "product_id" });
+
+  Color.hasMany(ProductItem, { foreignKey: "color_id" });
+  ProductItem.belongsTo(Color, { foreignKey: "color_id" });
+
+  Location.hasMany(ProductItem, { foreignKey: "current_location_id" });
+  ProductItem.belongsTo(Location, { foreignKey: "current_location_id" });
+
+  // --- HISTORY & TRANSACTIONS ---
+  // 1. Status History (Penjualan/Kerusakan)
+  ProductItem.hasMany(ProductItemStatusHistory, { foreignKey: "item_id" });
+  ProductItemStatusHistory.belongsTo(ProductItem, { foreignKey: "item_id" });
+
+  Location.hasMany(ProductItemStatusHistory, { foreignKey: "location_id" });
+  ProductItemStatusHistory.belongsTo(Location, { foreignKey: "location_id" });
+
+  // 2. Movement History (Pindah Barang)
+  ProductItem.hasMany(ItemLocationHistory, { foreignKey: "item_id" });
+  ItemLocationHistory.belongsTo(ProductItem, { foreignKey: "item_id" });
+
+  Location.hasMany(ItemLocationHistory, {
+    as: "FromLocation",
+    foreignKey: "from_location_id",
+  });
+  Location.hasMany(ItemLocationHistory, {
+    as: "ToLocation",
+    foreignKey: "to_location_id",
+  });
+  ItemLocationHistory.belongsTo(Location, {
+    as: "FromLocation",
+    foreignKey: "from_location_id",
+  });
+  ItemLocationHistory.belongsTo(Location, {
+    as: "ToLocation",
+    foreignKey: "to_location_id",
+  });
 };

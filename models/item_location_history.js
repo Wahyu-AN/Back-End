@@ -19,7 +19,7 @@ const ItemLocationHistory = sequelize.define(
     },
     from_location_id: {
       type: DataTypes.INTEGER,
-      allowNull: true,
+      allowNull: true, // Bisa NULL jika ini adalah inisialisasi awal
       references: {
         model: "locations",
         key: "id",
@@ -34,8 +34,14 @@ const ItemLocationHistory = sequelize.define(
       },
     },
     movement_type: {
-      type: DataTypes.ENUM("IN", "MOVE", "SALE"),
+      type: DataTypes.ENUM("IN", "MOVE", "SALE", "RETURN", "ADJUSTMENT"),
       allowNull: false,
+      defaultValue: "MOVE",
+    },
+    // TAMBAHAN: Untuk mencatat keterangan (misal: "Restock Lebaran", "Retur Barang")
+    remarks: {
+      type: DataTypes.STRING,
+      allowNull: true,
     },
     moved_at: {
       type: DataTypes.DATE,
@@ -46,8 +52,8 @@ const ItemLocationHistory = sequelize.define(
   {
     tableName: "item_location_history",
     timestamps: true,
-    createdAt: "moved_at", // Menggunakan moved_at sebagai pengganti created_at
-    updatedAt: false, // Tidak ada kolom updated_at di tabel ini
+    createdAt: "moved_at",
+    updatedAt: false,
   }
 );
 

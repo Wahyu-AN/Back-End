@@ -19,7 +19,9 @@ import footerRoutes from "./routes/footerRoutes.js";
 import categoryRoutes from "./routes/categoryRoutes.js";
 import productItemRoutes from "./routes/productItemRoutes.js";
 import locationRoutes from "./routes/locationRoutes.js";
-import { adminRoutes } from "./routes/adminRoutes.js"; // <<< IMPORT BARU: ROUTE ADMIN
+import { adminRoutes } from "./routes/adminRoutes.js";
+import { inventoryRoutes } from "./routes/inventoryRoutes.js";
+import { transactionRoutes } from "./routes/transactionRoutes.js"; // <<< IMPORT BARU
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = Path.dirname(__filename);
@@ -95,7 +97,9 @@ const init = async () => {
   server.route(categoryRoutes);
   server.route(productItemRoutes);
   server.route(locationRoutes);
-  server.route(adminRoutes); // <<< REGISTER BARU: ROUTE ADMIN
+  server.route(adminRoutes);
+  server.route(inventoryRoutes); // <<< REGISTER ROUTE BARU
+  server.route(transactionRoutes);
 
   await server.start();
   console.log(`✅ Server running at: ${server.info.uri}`);

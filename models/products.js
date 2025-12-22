@@ -27,6 +27,12 @@ const Product = sequelize.define(
       allowNull: false,
       defaultValue: 0.0,
     },
+    // KOLOM BARU
+    min_stock: {
+      type: DataTypes.INTEGER,
+      allowNull: false,
+      defaultValue: 5, // Default jika user tidak isi
+    },
     is_active: {
       type: DataTypes.ENUM("yes", "no"),
       allowNull: false,

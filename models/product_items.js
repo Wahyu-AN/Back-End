@@ -25,13 +25,28 @@ const ProductItem = sequelize.define(
         key: "id",
       },
     },
+    current_location_id: {
+      type: DataTypes.INTEGER,
+      allowNull: true,
+      references: {
+        model: "locations",
+        key: "id",
+      },
+    },
     item_sku: {
       type: DataTypes.STRING,
       allowNull: false,
       unique: true,
     },
+    // Status tetap ada untuk "Current State"
     status: {
-      type: DataTypes.ENUM("available", "sold", "damaged", "returned"),
+      type: DataTypes.ENUM(
+        "available",
+        "sold",
+        "damaged",
+        "returned",
+        "in_transit"
+      ),
       defaultValue: "available",
     },
     is_active: {

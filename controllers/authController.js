@@ -5,6 +5,13 @@ import { sendResetEmail } from "../utils/emailUtils.js";
 import crypto from "crypto";
 
 // =======================
+// IMPORT MODEL TAMBAHAN
+// =======================
+import UserLocation from "../models/user_location.js";
+import Location from "../models/locations.js";
+import AdminStatus from "../models/admin_status.js";
+
+// =======================
 // REGISTER
 // =======================
 export const register = async (request, h) => {
@@ -16,7 +23,6 @@ export const register = async (request, h) => {
     }
 
     const userRole = role || "Pengunjung";
-
     const encEmail = encrypt(String(email));
     const encPassword = encrypt(String(password));
 
@@ -42,24 +48,35 @@ export const register = async (request, h) => {
 };
 
 // =======================
-// LOGIN (DIPERBAIKI: Anti-Undefined Role)
+// LOGIN (MANUAL)
 // =======================
 export const login = async (request, h) => {
-  const { email, password } = request.payload;
-
   try {
-    const users = await User.findAll();
+    const { email, password } = request.payload;
+
+    // 1. Fetch User dengan Eager Loading (Relasi)
+    const users = await User.findAll({
+      include: [
+        {
+          model: UserLocation,
+          include: [{ model: Location }],
+          required: false,
+        },
+        {
+          model: AdminStatus,
+          required: false, // Kita cek manual nanti di bawah
+        },
+      ],
+    });
+
     let foundUser = null;
 
-    // Loop decrypt manual (karena enkripsi custom)
+    // 2. Loop & Decrypt untuk mencari User
     for (const user of users) {
       const decEmail = decrypt(user.email);
       const decPassword = decrypt(user.password);
 
-      // Jika gagal decrypt, skip
-      if (!decEmail || !decPassword) {
-        continue;
-      }
+      if (!decEmail || !decPassword) continue;
 
       if (decEmail === email && decPassword === password) {
         foundUser = user;
@@ -71,28 +88,42 @@ export const login = async (request, h) => {
       return h.response({ error: "Email atau password salah" }).code(401);
     }
 
-    // --- PERBAIKAN MULAI DI SINI ---
-    // 1. Debugging: Lihat apa isi role di database
-    console.log(
-      `[LOGIN DEBUG] User ID: ${foundUser.id} | Role Mentah DB: '${foundUser.role}'`
-    );
+    // ============================================================
+    // 3. LOGIC STATUS ADMIN (STRICT CHECK)
+    // Aturan: Role Admin WAJIB punya record di AdminStatus DAN is_active = 'yes'
+    // ============================================================
+    if (foundUser.role === "Admin") {
+      // Cek apakah data AdminStatus ada DAN is_active == 'yes'
+      const isActive =
+        foundUser.AdminStatus && foundUser.AdminStatus.is_active === "yes";
 
-    // 2. Fallback: Jika role kosong/null/undefined, paksa jadi "Pengunjung"
-    // Ini mencegah token berisi "undefined"
+      if (!isActive) {
+        return h
+          .response({
+            error:
+              "Akses Ditolak. Akun Admin Anda tidak aktif. Hubungi Super Admin.",
+          })
+          .code(403);
+      }
+    }
+
+    // 4. Deteksi Outlet ID & Name
+    const outletId = foundUser.UserLocation?.Location?.id || null;
+    const outletName = foundUser.UserLocation?.Location?.name || null;
     const finalRole = foundUser.role || "Pengunjung";
 
-    // 3. Buat Token dengan Role yang PASTI ADA
+    // 5. Buat Token
     const token = jwt.sign(
       {
         id: foundUser.id,
-        role: finalRole, // Gunakan finalRole, BUKAN foundUser.role
+        role: finalRole,
         email: decrypt(foundUser.email),
         nama_user: decrypt(foundUser.nama_user || ""),
+        outlet_id: outletId,
       },
       process.env.JWT_SECRET,
-      { expiresIn: "2h" }
+      { expiresIn: "1d" }
     );
-    // --- PERBAIKAN SELESAI ---
 
     return h
       .response({
@@ -100,20 +131,54 @@ export const login = async (request, h) => {
         token,
         user: {
           id: foundUser.id,
-          role: finalRole, // Kirim role yang sudah divalidasi ke frontend
+          role: finalRole,
           email: decrypt(foundUser.email),
           nama_user: decrypt(foundUser.nama_user || ""),
+          outlet_id: outletId,
+          outlet_name: outletName,
         },
       })
       .code(200);
   } catch (error) {
-    console.error("Login error:", error);
+    console.error("Login Error:", error);
+    return h.response({ error: "Terjadi kesalahan server" }).code(500);
+  }
+};
+
+// =======================
+// PROFILE
+// =======================
+export const profile = async (request, h) => {
+  try {
+    if (!request.user || !request.user.id) {
+      return h
+        .response({
+          error: "Unauthorized: Sesi tidak valid (Middleware Check)",
+        })
+        .code(401);
+    }
+
+    const user = await User.findByPk(request.user.id);
+    if (!user) return h.response({ error: "User tidak ditemukan" }).code(404);
+
+    return h.response({
+      id: user.id,
+      nama_user: decrypt(user.nama_user || ""),
+      email: decrypt(user.email),
+      nohp: decrypt(user.nohp || ""),
+      kelamin: user.kelamin || "",
+      role: user.role,
+      created_at: user.created_at,
+      updated_at: user.updated_at,
+    });
+  } catch (error) {
+    console.error("Profile Error:", error);
     return h.response({ error: error.message }).code(500);
   }
 };
 
 // =======================
-// LUPA PASSWORD
+// FORGOT PASSWORD
 // =======================
 export const forgotPassword = async (request, h) => {
   try {
@@ -145,12 +210,10 @@ export const forgotPassword = async (request, h) => {
     });
 
     const cleanResetToken = resetToken.replace(/\s+/g, "").trim();
-
+    // Sesuaikan URL frontend Anda di sini
     const resetLink = `http://localhost:5173/reset-password?token=${encodeURIComponent(
       cleanResetToken
     )}`;
-
-    console.log("🔗 Reset password link (final):", resetLink);
 
     await sendResetEmail(email, resetLink);
 
@@ -171,16 +234,9 @@ export const forgotPassword = async (request, h) => {
 // =======================
 export const resetPassword = async (request, h) => {
   try {
-    console.log("📥 Payload diterima:", request.payload);
-
     const { token, password } = request.payload || {};
 
     if (!token || !password) {
-      console.log(
-        `❌ Missing data. Token: ${token}, Password: ${
-          password ? "ADA" : "TIDAK"
-        }`
-      );
       return h.response({ error: "Token dan password wajib diisi" }).code(400);
     }
 
@@ -189,7 +245,6 @@ export const resetPassword = async (request, h) => {
     });
 
     if (!user) {
-      console.log("❌ Token tidak ditemukan di DB:", token);
       return h
         .response({ error: "Token tidak valid atau sudah kedaluwarsa" })
         .code(400);
@@ -210,11 +265,8 @@ export const resetPassword = async (request, h) => {
       reset_token_expires_at: null,
     });
 
-    console.log(`✅ Password user ID ${user.id} berhasil direset.`);
-
     return h.response({ message: "Password berhasil diperbarui!" }).code(200);
   } catch (error) {
-    console.error("🔥 Reset password error:", error);
     return h
       .response({ error: error.message || "Terjadi kesalahan server" })
       .code(500);
@@ -222,78 +274,50 @@ export const resetPassword = async (request, h) => {
 };
 
 // =======================
-// PROFILE
+// VERIFY TOKEN
 // =======================
-export const profile = async (request, h) => {
+export const verifyResetToken = async (request, h) => {
   try {
-    const user = await User.findByPk(request.user.id);
-    if (!user) return h.response({ error: "User tidak ditemukan" }).code(404);
+    const { token } = request.payload || {};
+    if (!token) return h.response({ error: "Token tidak ditemukan" }).code(400);
 
-    return h.response({
-      id: user.id,
-      nama_user: decrypt(user.nama_user || ""),
-      email: decrypt(user.email),
-      nohp: decrypt(user.nohp || ""),
-      kelamin: user.kelamin || "",
-      role: user.role,
-      created_at: user.created_at,
-      updated_at: user.updated_at,
-    });
+    const user = await User.findOne({ where: { reset_token: token } });
+    if (!user) return h.response({ error: "Token tidak valid" }).code(400);
+
+    return h.response({ email: decrypt(user.email) }).code(200);
   } catch (error) {
-    console.error("Profile error:", error);
     return h.response({ error: error.message }).code(500);
   }
 };
 
 // =======================
-// VERIFY RESET TOKEN
+// GOOGLE LOGIN (FIXED: RELASI & VALIDASI STATUS ADMIN)
 // =======================
-export const verifyResetToken = async (request, h) => {
-  try {
-    const { token } = request.payload || {};
-    if (!token) {
-      return h.response({ error: "Token tidak ditemukan" }).code(400);
-    }
-
-    const user = await User.findOne({ where: { reset_token: token } });
-    if (!user) {
-      return h
-        .response({ error: "Token tidak valid atau kedaluwarsa" })
-        .code(400);
-    }
-
-    return h.response({ email: decrypt(user.email) }).code(200);
-  } catch (error) {
-    console.error("Verify reset token error:", error);
-    return h
-      .response({ error: error.message || "Terjadi kesalahan server" })
-      .code(500);
-  }
-};
-
-// ====================================================================
-// =============== GOOGLE LOGIN =======================================
-// ====================================================================
 export const googleLogin = async (request, h) => {
   try {
     const { email, name, googleId, avatar } = request.payload || {};
+    if (!email)
+      return h.response({ success: false, message: "Email missing" }).code(400);
 
-    if (!email) {
-      return h
-        .response({
-          success: false,
-          message: "Email dari Google tidak diterima",
-        })
-        .code(400);
-    }
+    // FIX 1: Gunakan eager loading untuk Lokasi & Admin Status
+    const users = await User.findAll({
+      include: [
+        {
+          model: UserLocation,
+          include: [{ model: Location }],
+          required: false,
+        },
+        {
+          model: AdminStatus,
+          required: false,
+        },
+      ],
+    });
 
-    // 🔍 Cari user berdasarkan email (ingat email disimpan terenkripsi!)
-    const users = await User.findAll();
     let existingUser = null;
 
     for (const user of users) {
-      const decEmail = decrypt(user.email);
-      if (decEmail === email) {
+      if (decrypt(user.email) === email) {
         existingUser = user;
         break;
       }
@@ -301,21 +325,42 @@ export const googleLogin = async (request, h) => {
 
     if (!existingUser) {
       return h
-        .response({
-          success: false,
-          message:
-            "Akun Google belum terdaftar di sistem. Silakan hubungi admin.",
-        })
+        .response({ success: false, message: "Akun Google belum terdaftar." })
         .code(400);
     }
 
-    // 🔐 Generate token login
+    // ============================================================
+    // FIX 2: LOGIC STATUS ADMIN (STRICT CHECK)
+    // ============================================================
+    if (existingUser.role === "Admin") {
+      // Cek apakah data AdminStatus ada DAN is_active == 'yes'
+      const isActive =
+        existingUser.AdminStatus &&
+        existingUser.AdminStatus.is_active === "yes";
+
+      if (!isActive) {
+        return h
+          .response({
+            success: false,
+            message:
+              "Akses Ditolak. Akun Admin Anda tidak aktif. Hubungi Super Admin.",
+          })
+          .code(403);
+      }
+    }
+
+    // FIX 3: Ambil Outlet ID & Name
+    const outletId = existingUser.UserLocation?.Location?.id || null;
+    const outletName = existingUser.UserLocation?.Location?.name || null;
+
+    // Simpan di token
     const token = jwt.sign(
       {
         id: existingUser.id,
         role: existingUser.role,
         email: decrypt(existingUser.email),
         nama_user: decrypt(existingUser.nama_user || name),
+        outlet_id: outletId,
       },
       process.env.JWT_SECRET,
       { expiresIn: "2h" }
@@ -330,16 +375,14 @@ export const googleLogin = async (request, h) => {
         role: existingUser.role,
         name: decrypt(existingUser.nama_user || "") || name,
         avatar: avatar || null,
+        outlet_id: outletId,
+        outlet_name: outletName,
       },
     });
   } catch (error) {
-    console.error("Google Login Error:", error);
-
+    console.error("Google Login Backend Error:", error);
     return h
-      .response({
-        success: false,
-        message: "Terjadi kesalahan pada proses login Google",
-      })
+      .response({ success: false, message: "Error Google Login" })
       .code(500);
   }
 };
@@ -347,37 +390,27 @@ export const googleLogin = async (request, h) => {
 export const registerWithGoogle = async (req, h) => {
   try {
     const { email, displayName, uid } = req.payload;
+    if (!email || !uid)
+      return h.response({ error: "Data Google tidak lengkap" }).code(400);
 
-    if (!email || !uid) {
-      return h.response({ error: "Email dan UID Google diperlukan" }).code(400);
-    }
-
-    // 🔍 Cari user berdasarkan email terenkripsi
     const users = await User.findAll();
     let existingUser = null;
 
     for (const user of users) {
-      const decEmail = decrypt(user.email);
-      if (decEmail === email) {
+      if (decrypt(user.email) === email) {
         existingUser = user;
         break;
       }
     }
 
-    // Jika sudah ada → tidak perlu daftar
-    if (existingUser) {
-      return h.response({
-        success: true,
-        message: "Akun Google sudah terdaftar",
-      });
-    }
+    if (existingUser)
+      return h.response({ success: true, message: "Akun sudah ada" });
 
-    // 🔐 Proses register Google (DIENKRIP seperti register biasa!)
     const newUser = await User.create({
       nama_user: encrypt(displayName || ""),
       email: encrypt(email),
       nohp: encrypt(""),
-      password: encrypt(uid), // atau generate random password
+      password: encrypt(uid),
       kelamin: "",
       role: "Pengunjung",
       google: true,
@@ -389,7 +422,6 @@ export const registerWithGoogle = async (req, h) => {
       user: { id: newUser.id, role: newUser.role },
     });
   } catch (error) {
-    console.error("Google Register Error:", error);
-    return h.response({ error: "Gagal register lewat Google" }).code(500);
+    return h.response({ error: "Gagal register Google" }).code(500);
   }
 };
