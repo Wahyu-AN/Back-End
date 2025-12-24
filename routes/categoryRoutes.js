@@ -4,6 +4,7 @@ import {
   getCategoryById,
   updateCategory,
   deleteCategory,
+  restoreCategory, // <-- TAMBAHKAN INI (Sebelumnya kurang)
 } from "../controllers/categoriesController.js";
 
 import { protectRoute } from "../middlewares/authMiddleware.js";
@@ -14,13 +15,12 @@ export default [
     method: "POST",
     path: "/api/categories",
     options: {
-      pre: [{ method: protectRoute }], // Middleware Auth dipanggil di sini
+      pre: [{ method: protectRoute }],
     },
     handler: createCategory,
   },
 
   // READ ALL (Bebas Akses / Public)
-  // Tidak pakai protectRoute agar tidak crash reading 'role' of undefined
   {
     method: "GET",
     path: "/api/categories",
@@ -42,6 +42,16 @@ export default [
       pre: [{ method: protectRoute }],
     },
     handler: updateCategory,
+  },
+
+  // RESTORE (Endpoint Baru)
+  {
+    method: "PUT",
+    path: "/api/categories/{id}/restore",
+    options: {
+      pre: [{ method: protectRoute }],
+    },
+    handler: restoreCategory, // Sekarang variabel ini sudah ada isinya
   },
 
   // DELETE / ARSIP (Perlu Login & Super_Admin)

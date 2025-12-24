@@ -107,14 +107,12 @@ export const updateCategory = async (request, h) => {
     return h.response({ error: error.message }).code(500);
   }
 };
-
 // ==============================
-// DELETE / ARCHIVE (Super_Admin Only)
+// RESTORE (PULIHKAN) - BARU (Tambahkan ini)
 // ==============================
-export const deleteCategory = async (request, h) => {
+export const restoreCategory = async (request, h) => {
   try {
     const user = request.user;
-
     if (user.role !== "Super_Admin") {
       return h
         .response({ error: "Akses ditolak. Khusus Super_Admin." })
@@ -124,19 +122,44 @@ export const deleteCategory = async (request, h) => {
     const { id } = request.params;
     const category = await Category.findByPk(id);
 
-    if (!category) {
+    if (!category)
       return h.response({ error: "Kategori tidak ditemukan" }).code(404);
+
+    // Set status kembali ke yes
+    await category.update({ is_active: "yes" });
+
+    return h.response({ message: "Kategori berhasil dipulihkan" }).code(200);
+  } catch (error) {
+    return h.response({ error: error.message }).code(500);
+  }
+};
+
+// ==============================
+// DELETE / ARCHIVE (Super_Admin Only)
+// ==============================
+export const deleteCategory = async (request, h) => {
+  try {
+    const user = request.user;
+    if (user.role !== "Super_Admin") {
+      return h
+        .response({ error: "Akses ditolak. Khusus Super_Admin." })
+        .code(403);
     }
 
-    // LOGIKA SOFT DELETE vs HARD DELETE
-    // Jika masih 'yes', ubah jadi 'no' (Arsip)
+    const { id } = request.params;
+    const category = await Category.findByPk(id);
+
+    if (!category)
+      return h.response({ error: "Kategori tidak ditemukan" }).code(404);
+
+    // Soft Delete jika masih aktif
     if (category.is_active === "yes") {
       await category.update({ is_active: "no" });
       return h
         .response({ message: "Kategori berhasil diarsipkan (Soft Delete)" })
         .code(200);
     }
-    // Jika sudah 'no', hapus permanen (Hard Delete)
+    // Hard Delete jika sudah nonaktif
     else {
       await category.destroy();
       return h
