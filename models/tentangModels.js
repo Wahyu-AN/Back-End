@@ -1,4 +1,3 @@
-// back end/models/tentangModels.js
 import { sequelize } from "../config/database.js";
 import { QueryTypes } from "sequelize";
 
@@ -48,13 +47,13 @@ export const TentangModel = {
 
     const result = await sequelize.query(
       `INSERT INTO tentang_contents
-(title, paragraph_1, paragraph_2, paragraph_3,
- features_title, features_subtitle,
- feature_1_title, feature_1_text,
- feature_2_title, feature_2_text,
- feature_3_title, feature_3_text,
- image_path, cta_title, cta_text, is_active)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      (title, paragraph_1, paragraph_2, paragraph_3,
+       features_title, features_subtitle,
+       feature_1_title, feature_1_text,
+       feature_2_title, feature_2_text,
+       feature_3_title, feature_3_text,
+       image_path, cta_title, cta_text, is_active)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       {
         replacements: [
           title,
@@ -77,8 +76,7 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         type: QueryTypes.INSERT,
       }
     );
-
-    return result[0]; // insertId
+    return result[0];
   },
 
   async update(id, data) {
@@ -108,7 +106,7 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         feature_1_title = ?, feature_1_text = ?,
         feature_2_title = ?, feature_2_text = ?,
         feature_3_title = ?, feature_3_text = ?,
-        image_path = ?,cta_title = ?, cta_text = ?, is_active = ?
+        image_path = ?, cta_title = ?, cta_text = ?, is_active = ?
       WHERE id = ?`,
       {
         replacements: [
@@ -136,10 +134,10 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   },
 
   async delete(id) {
-    await sequelize.query(
-      "DELETE FROM tentang_contents WHERE id = ? AND is_active = 'tidak_digunakan'",
-      { replacements: [id], type: QueryTypes.DELETE }
-    );
+    await sequelize.query("DELETE FROM tentang_contents WHERE id = ?", {
+      replacements: [id],
+      type: QueryTypes.DELETE,
+    });
   },
 
   async deactivateAllExcept(id = null) {

@@ -2,30 +2,68 @@ import { ProductController } from "../controllers/ProductController.js";
 import { protectRoute } from "../middlewares/authMiddleware.js";
 
 const productRoutes = [
-  // READ ALL
+  // =========================================================
+  // NEW: PUBLIC CATALOG ROUTE (TANPA AUTH)
+  // =========================================================
+  {
+    method: "GET",
+    path: "/api/public/products",
+    options: {
+      auth: false, // Penting: akses publik (frontend)
+    },
+    handler: ProductController.getPublicProducts,
+  },
+
+  // =========================================================
+  // READ ALL (ADMIN)
+  // =========================================================
   {
     method: "GET",
     path: "/api/products",
     handler: ProductController.getProducts,
   },
 
-  // CREATE
+  // =========================================================
+  // CREATE PRODUCT (ADMIN)
+  // =========================================================
   {
     method: "POST",
     path: "/api/products",
-    options: { pre: [{ method: protectRoute }] },
+    options: {
+      pre: [{ method: protectRoute }],
+      payload: {
+        output: "stream",
+        parse: true,
+        allow: "multipart/form-data",
+        multipart: true,
+        maxBytes: 5 * 1024 * 1024,
+      },
+    },
     handler: ProductController.createProduct,
   },
 
-  // UPDATE
+  // =========================================================
+  // UPDATE PRODUCT (ADMIN)
+  // =========================================================
   {
     method: "PUT",
     path: "/api/products/{id}",
-    options: { pre: [{ method: protectRoute }] },
+    options: {
+      pre: [{ method: protectRoute }],
+      payload: {
+        output: "stream",
+        parse: true,
+        allow: "multipart/form-data",
+        multipart: true,
+        maxBytes: 5 * 1024 * 1024,
+      },
+    },
     handler: ProductController.updateProduct,
   },
 
-  // RESTORE (PULIHKAN) - BARU
+  // =========================================================
+  // RESTORE PRODUCT
+  // =========================================================
   {
     method: "PUT",
     path: "/api/products/{id}/restore",
@@ -33,7 +71,9 @@ const productRoutes = [
     handler: ProductController.restoreProduct,
   },
 
-  // DELETE (ARCHIVE OR HARD DELETE)
+  // =========================================================
+  // DELETE PRODUCT
+  // =========================================================
   {
     method: "DELETE",
     path: "/api/products/{id}",

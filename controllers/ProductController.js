@@ -1,258 +1,167 @@
 import Product from "../models/products.js";
 import Category from "../models/categories.js";
 import Color from "../models/colors.js";
+import ProductItem from "../models/product_items.js"; // Import Baru
 import Boom from "@hapi/boom";
+import fs from "fs";
+import path from "path";
+import { fileURLToPath } from "url";
+import { sequelize } from "../config/database.js"; // Import Baru untuk fn/col
 
-// --- HELPER: COMPLETE COLOR HEX MAP (INDONESIA & ENGLISH) ---
+// Setup Path untuk Upload
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const UPLOAD_DIR = path.join(__dirname, "../assets/Product");
+
+// Pastikan folder ada
+if (!fs.existsSync(UPLOAD_DIR)) {
+  fs.mkdirSync(UPLOAD_DIR, { recursive: true });
+}
+
+// Helper: Handle File Upload
+const handleFileUpload = (file, sku) => {
+  return new Promise((resolve, reject) => {
+    if (!file) return resolve(null);
+
+    const filename = `PROD-${sku}-${Date.now()}${path.extname(
+      file.hapi.filename
+    )}`;
+    const filePath = path.join(UPLOAD_DIR, filename);
+    const fileStream = fs.createWriteStream(filePath);
+
+    file.pipe(fileStream);
+
+    file.on("end", () => resolve(filename));
+    file.on("error", (err) => reject(err));
+  });
+};
+
+// Helper: Hapus File
+const deleteFile = (filename) => {
+  if (!filename) return;
+  const filePath = path.join(UPLOAD_DIR, filename);
+  if (fs.existsSync(filePath)) {
+    try {
+      fs.unlinkSync(filePath);
+    } catch (err) {
+      console.error("Gagal menghapus file lama:", err);
+    }
+  }
+};
+
+// --- HELPER: COMPLETE COLOR HEX MAP ---
 const getColorHex = (colorName) => {
   if (!colorName) return "#000000";
-
-  // Normalisasi input: huruf kecil & hapus spasi
   const name = colorName.toLowerCase().trim();
-
-  // Jika input sudah berupa Hex Code (contoh: #123456), langsung kembalikan
   if (name.startsWith("#")) return name;
 
   const colorMap = {
-    // --- BAHASA INDONESIA (Common & Translations) ---
     merah: "#FF0000",
-    "merah tua": "#8B0000", // DarkRed
-    "merah hati": "#800000", // Maroon
-    marun: "#800000",
-    "merah muda": "#FFC0CB", // Pink
-    "merah bata": "#B22222", // FireBrick
-    jambu: "#FF69B4", // HotPink
-    salem: "#FA8072", // Salmon
-
-    kuning: "#FFFF00",
-    "kuning muda": "#FFFFE0", // LightYellow
-    "kuning kunyit": "#FFD700", // Gold/Turmeric
-    emas: "#FFD700",
-    oranye: "#FFA500",
-    jingga: "#FFA500",
-
-    hijau: "#008000",
-    "hijau muda": "#90EE90", // LightGreen
-    "hijau tua": "#006400", // DarkGreen
-    "hijau lumut": "#556B2F", // DarkOliveGreen
-    "hijau botol": "#006400",
-    "hijau tosca": "#1abc9c", // Common Flat UI Tosca
-    tosca: "#40E0D0", // Turquoise
-    toska: "#40E0D0",
-    zaitun: "#808000", // Olive
-    limau: "#00FF00", // Lime
-
-    biru: "#0000FF",
-    "biru muda": "#ADD8E6", // LightBlue
-    "biru langit": "#87CEEB", // SkyBlue
-    "biru tua": "#00008B", // DarkBlue
-    "biru dongker": "#000080", // Navy
-    navy: "#000080",
-    "biru laut": "#00BFFF", // DeepSkyBlue
-    "biru tosca": "#00CED1", // DarkTurquoise
-    nila: "#4B0082", // Indigo
-
-    ungu: "#800080",
-    "ungu muda": "#EE82EE", // Violet
-    lavender: "#E6E6FA",
-    fuchsia: "#FF00FF",
-    magenta: "#FF00FF",
-
     hitam: "#000000",
     putih: "#FFFFFF",
-    "abu-abu": "#808080",
+    biru: "#0000FF",
+    hijau: "#008000",
+    kuning: "#FFFF00",
     abu: "#808080",
-    "abu muda": "#D3D3D3", // LightGray
-    "abu tua": "#A9A9A9", // DarkGray
-    perak: "#C0C0C0", // Silver
-    silver: "#C0C0C0",
-
     coklat: "#A52A2A",
-    cokelat: "#A52A2A",
-    "coklat muda": "#DEB887", // BurlyWood
-    "coklat tua": "#8B4513", // SaddleBrown
-    krem: "#F5F5DC", // Beige
-    gading: "#FFFFF0", // Ivory
-    khaki: "#F0E68C",
-    tan: "#D2B48C",
-
-    // --- ENGLISH STANDARD (W3C / CSS COLORS) ---
-    // Reds
-    indianred: "#CD5C5C",
-    lightcoral: "#F08080",
-    salmon: "#FA8072",
-    darksalmon: "#E9967A",
-    lightsalmon: "#FFA07A",
-    crimson: "#DC143C",
-    red: "#FF0000",
-    firebrick: "#B22222",
-    darkred: "#8B0000",
-
-    // Pinks
     pink: "#FFC0CB",
-    lightpink: "#FFB6C1",
-    hotpink: "#FF69B4",
-    deeppink: "#FF1493",
-    mediumvioletred: "#C71585",
-    palevioletred: "#DB7093",
-
-    // Oranges
-    coral: "#FF7F50",
-    tomato: "#FF6347",
-    orangered: "#FF4500",
-    darkorange: "#FF8C00",
+    ungu: "#800080",
     orange: "#FFA500",
     gold: "#FFD700",
-
-    // Yellows
-    yellow: "#FFFF00",
-    lightyellow: "#FFFFE0",
-    lemonchiffon: "#FFFACD",
-    lightgoldenrodyellow: "#FAFAD2",
-    papayawhip: "#FFEFD5",
-    moccasin: "#FFE4B5",
-    peachpuff: "#FFDAB9",
-    palegoldenrod: "#EEE8AA",
-    khaki: "#F0E68C",
-    darkkhaki: "#BDB76B",
-
-    // Purples
-    lavender: "#E6E6FA",
-    thistle: "#D8BFD8",
-    plum: "#DDA0DD",
-    violet: "#EE82EE",
-    orchid: "#DA70D6",
-    fuchsia: "#FF00FF",
-    magenta: "#FF00FF",
-    mediumorchid: "#BA55D3",
-    mediumpurple: "#9370DB",
-    rebeccapurple: "#663399",
-    blueviolet: "#8A2BE2",
-    darkviolet: "#9400D3",
-    darkorchid: "#9932CC",
-    darkmagenta: "#8B008B",
-    purple: "#800080",
-    indigo: "#4B0082",
-    slateblue: "#6A5ACD",
-    darkslateblue: "#483D8B",
-
-    // Greens
-    greenyellow: "#ADFF2F",
-    chartreuse: "#7FFF00",
-    lawngreen: "#7CFC00",
-    lime: "#00FF00",
-    limegreen: "#32CD32",
-    palegreen: "#98FB98",
-    lightgreen: "#90EE90",
-    mediumspringgreen: "#00FA9A",
-    springgreen: "#00FF7F",
-    mediumseagreen: "#3CB371",
-    seagreen: "#2E8B57",
-    forestgreen: "#228B22",
-    green: "#008000",
-    darkgreen: "#006400",
-    yellowgreen: "#9ACD32",
-    olivedrab: "#6B8E23",
-    olive: "#808000",
-    darkolivegreen: "#556B2F",
-    mediumaquamarine: "#66CDAA",
-    darkseagreen: "#8FBC8F",
-    lightseagreen: "#20B2AA",
-    darkcyan: "#008B8B",
-    teal: "#008080",
-
-    // Blues / Cyans
-    aqua: "#00FFFF",
-    cyan: "#00FFFF",
-    lightcyan: "#E0FFFF",
-    paleturquoise: "#AFEEEE",
-    aquamarine: "#7FFFD4",
-    turquoise: "#40E0D0",
-    mediumturquoise: "#48D1CC",
-    darkturquoise: "#00CED1",
-    cadetblue: "#5F9EA0",
-    steelblue: "#4682B4",
-    lightsteelblue: "#B0C4DE",
-    powderblue: "#B0E0E6",
-    lightblue: "#ADD8E6",
-    skyblue: "#87CEEB",
-    lightskyblue: "#87CEFA",
-    deepskyblue: "#00BFFF",
-    dodgerblue: "#1E90FF",
-    cornflowerblue: "#6495ED",
-    mediumslateblue: "#7B68EE",
-    royalblue: "#4169E1",
-    blue: "#0000FF",
-    mediumblue: "#0000CD",
-    darkblue: "#00008B",
-    navy: "#000080",
-    midnightblue: "#191970",
-
-    // Browns
-    cornsilk: "#FFF8DC",
-    blanchedalmond: "#FFEBCD",
-    bisque: "#FFE4C4",
-    navajowhite: "#FFDEAD",
-    wheat: "#F5DEB3",
-    burlywood: "#DEB887",
-    tan: "#D2B48C",
-    rosybrown: "#BC8F8F",
-    sandybrown: "#F4A460",
-    goldenrod: "#DAA520",
-    darkgoldenrod: "#B8860B",
-    peru: "#CD853F",
-    chocolate: "#D2691E",
-    saddlebrown: "#8B4513",
-    sienna: "#A0522D",
-    brown: "#A52A2A",
-    maroon: "#800000",
-
-    // Whites / Grays / Blacks
-    white: "#FFFFFF",
-    snow: "#FFFAFA",
-    honeydew: "#F0FFF0",
-    mintcream: "#F5FFFA",
-    azure: "#F0FFFF",
-    aliceblue: "#F0F8FF",
-    ghostwhite: "#F8F8FF",
-    whitesmoke: "#F5F5F5",
-    seashell: "#FFF5EE",
-    beige: "#F5F5DC",
-    oldlace: "#FDF5E6",
-    floralwhite: "#FFFAF0",
-    ivory: "#FFFFF0",
-    antiquewhite: "#FAEBD7",
-    linen: "#FAF0E6",
-    lavenderblush: "#FFF0F5",
-    mistyrose: "#FFE4E1",
-    gainsboro: "#DCDCDC",
-    lightgray: "#D3D3D3",
-    lightgrey: "#D3D3D3",
     silver: "#C0C0C0",
-    darkgray: "#A9A9A9",
-    darkgrey: "#A9A9A9",
-    gray: "#808080",
-    grey: "#808080",
-    dimgray: "#696969",
-    dimgrey: "#696969",
-    lightslategray: "#778899",
-    lightslategrey: "#778899",
-    slategray: "#708090",
-    slategrey: "#708090",
-    darkslategray: "#2F4F4F",
-    darkslategrey: "#2F4F4F",
-    black: "#000000",
+    navy: "#000080",
+    maroon: "#800000",
   };
-
-  // Cek apakah ada di map
-  if (colorMap[name]) return colorMap[name];
-
-  // Default fallback
-  return "#000000";
+  return colorMap[name] || "#000000";
 };
 
 export const ProductController = {
-  // GET (Wajib menampilkan semua warna termasuk yang is_active='no' agar bisa diedit)
+  // --- NEW: PUBLIC CATALOG (Dengan Stok Real-time) ---
+  async getPublicProducts(request, h) {
+    try {
+      // 1. Ambil Produk yang Aktif
+      const products = await Product.findAll({
+        where: { is_active: "yes" },
+        include: [
+          {
+            model: Category,
+            attributes: ["id", "name"],
+            where: { is_active: "yes" }, // Kategori juga harus aktif
+          },
+          {
+            model: Color,
+            attributes: ["id", "name", "code"],
+            where: { is_active: "yes" }, // Warna harus aktif
+            required: false, // Produk tetap tampil meski belum ada warna (nanti di filter)
+          },
+        ],
+        order: [["created_at", "DESC"]],
+      });
+
+      // 2. Hitung Stok ProductItem (Status: available, Active: yes)
+      // Group by ProductID dan ColorID
+      const stockCounts = await ProductItem.findAll({
+        where: {
+          status: "available",
+          is_active: "yes",
+        },
+        attributes: [
+          "product_id",
+          "color_id",
+          [sequelize.fn("COUNT", sequelize.col("id")), "qty"],
+        ],
+        group: ["product_id", "color_id"],
+      });
+
+      // 3. Mapping Stok ke dalam Struktur Produk
+      // Kita buat lookup map biar cepat: "prodId_colorId" => qty
+      const stockMap = {};
+      stockCounts.forEach((item) => {
+        const pId = item.product_id;
+        const cId = item.color_id;
+        const qty = parseInt(item.getDataValue("qty") || 0);
+        stockMap[`${pId}_${cId}`] = qty;
+      });
+
+      // 4. Format Data Akhir
+      const formattedData = products.map((p) => {
+        let totalProductStock = 0;
+
+        // Proses warna & pasang stok ke masing-masing warna
+        const processedColors = p.Colors.map((c) => {
+          const qty = stockMap[`${p.id}_${c.id}`] || 0;
+          totalProductStock += qty;
+          return {
+            id: c.id,
+            name: c.name,
+            code: c.code,
+            stock: qty,
+          };
+        });
+
+        return {
+          id: p.id,
+          name: p.name,
+          sku: p.sku,
+          description: p.description,
+          price: parseFloat(p.price),
+          image: p.image,
+          tag: p.tag,
+          external_link: p.external_link,
+          category: p.Category ? p.Category.name : "Uncategorized",
+          colors: processedColors,
+          totalStock: totalProductStock,
+        };
+      });
+
+      return h.response(formattedData).code(200);
+    } catch (error) {
+      console.error("❌ Public Catalog Error:", error);
+      return Boom.internal(error.message);
+    }
+  },
+
+  // GET (Admin List - Logic Lama)
   async getProducts(request, h) {
     try {
       const products = await Product.findAll({
@@ -261,7 +170,7 @@ export const ProductController = {
           {
             model: Color,
             attributes: ["id", "name", "code", "is_active"],
-            required: false, // Left Join: Ambil produk meski tidak ada warna
+            required: false,
           },
         ],
         order: [["created_at", "DESC"]],
@@ -273,11 +182,30 @@ export const ProductController = {
     }
   },
 
-  // CREATE
+  // CREATE (Logic Lama dengan Upload)
   async createProduct(request, h) {
     try {
-      const { sku, name, description, price, category_id, colors, min_stock } =
-        request.payload;
+      // Karena multipart, payload fields mungkin perlu diparsing jika bentuknya JSON string
+      const payload = request.payload;
+
+      const sku = payload.sku;
+      const name = payload.name;
+      const price = payload.price;
+      const category_id = payload.category_id;
+      const description = payload.description || "";
+      const min_stock = payload.min_stock || 0;
+      const tag = payload.tag || null;
+      const external_link = payload.external_link || null;
+
+      // Handle Colors (dikirim sebagai JSON string dari frontend FormData)
+      let colors = [];
+      if (payload.colors) {
+        try {
+          colors = JSON.parse(payload.colors);
+        } catch (e) {
+          colors = []; // Fallback
+        }
+      }
 
       if (!sku || !name || !price || !category_id) {
         return Boom.badRequest(
@@ -285,13 +213,22 @@ export const ProductController = {
         );
       }
 
+      // Handle Image Upload
+      let imageFilename = null;
+      if (payload.image) {
+        imageFilename = await handleFileUpload(payload.image, sku);
+      }
+
       const newProduct = await Product.create({
         sku,
         name,
-        description: description || "",
+        description,
         price,
         category_id,
-        min_stock: min_stock || 0, // Default 0 jika tidak diisi
+        min_stock,
+        tag,
+        external_link,
+        image: imageFilename, // Simpan nama file
         is_active: "yes",
       });
 
@@ -318,47 +255,68 @@ export const ProductController = {
     }
   },
 
-  // UPDATE
+  // UPDATE (Logic Lama dengan Ganti Gambar)
   async updateProduct(request, h) {
     try {
       const { id } = request.params;
-      const {
-        sku,
-        name,
-        description,
-        price,
-        category_id,
-        colors,
-        hardDeleteColorIds,
-        min_stock,
-      } = request.payload;
+      const payload = request.payload;
 
       const product = await Product.findByPk(id);
       if (!product) return Boom.notFound("Product not found");
 
+      // Handle Image Logic
+      let newImageFilename = product.image; // Default pakai yang lama
+
+      // Jika ada file baru diupload
+      if (payload.image && payload.image.hapi && payload.image.hapi.filename) {
+        // 1. Upload file baru
+        newImageFilename = await handleFileUpload(
+          payload.image,
+          payload.sku || product.sku
+        );
+
+        // 2. Hapus file lama jika ada
+        if (product.image) {
+          deleteFile(product.image);
+        }
+      }
+
+      // Parsing JSON fields dari FormData
+      let colors = [];
+      if (payload.colors) {
+        try {
+          colors = JSON.parse(payload.colors);
+        } catch (e) {}
+      }
+      let hardDeleteColorIds = [];
+      if (payload.hardDeleteColorIds) {
+        try {
+          hardDeleteColorIds = JSON.parse(payload.hardDeleteColorIds);
+        } catch (e) {}
+      }
+
       // Update Data Produk Utama
       await product.update({
-        sku,
-        name,
-        description,
-        price,
-        category_id,
-        min_stock: min_stock !== undefined ? min_stock : product.min_stock, // Update jika ada nilai
+        sku: payload.sku,
+        name: payload.name,
+        description: payload.description,
+        price: payload.price,
+        category_id: payload.category_id,
+        min_stock: payload.min_stock,
+        tag: payload.tag || null,
+        external_link: payload.external_link || null,
+        image: newImageFilename,
       });
 
-      // 2. HARD DELETE PROCESS
-      if (
-        hardDeleteColorIds &&
-        Array.isArray(hardDeleteColorIds) &&
-        hardDeleteColorIds.length > 0
-      ) {
+      // 2. HARD DELETE PROCESS COLORS
+      if (hardDeleteColorIds.length > 0) {
         await Color.destroy({
           where: { id: hardDeleteColorIds, product_id: id },
         });
       }
 
       // 3. SYNC WARNA
-      if (typeof colors !== "undefined" && Array.isArray(colors)) {
+      if (colors.length > 0) {
         const existingColors = await Color.findAll({
           where: { product_id: id },
         });
@@ -402,7 +360,7 @@ export const ProductController = {
     }
   },
 
-  // DELETE PRODUCT
+  // DELETE PRODUCT (Logic Lama)
   async deleteProduct(request, h) {
     try {
       const { id } = request.params;
@@ -410,13 +368,21 @@ export const ProductController = {
       if (!product) return Boom.notFound("Product not found");
 
       if (product.is_active === "yes") {
+        // Soft Delete (Archive) - File tetap disimpan
         await product.update({ is_active: "no" });
         return h.response({ message: "Produk berhasil diarsipkan" }).code(200);
       } else {
+        // Hard Delete - Hapus File Foto
+        if (product.image) {
+          deleteFile(product.image);
+        }
+
         await Color.destroy({ where: { product_id: id } });
         await product.destroy();
         return h
-          .response({ message: "Produk dihapus permanen dari database" })
+          .response({
+            message: "Produk dihapus permanen dari database & file storage",
+          })
           .code(200);
       }
     } catch (error) {
@@ -424,7 +390,7 @@ export const ProductController = {
     }
   },
 
-  // RESTORE PRODUCT
+  // RESTORE PRODUCT (Logic Lama)
   async restoreProduct(request, h) {
     try {
       const { id } = request.params;

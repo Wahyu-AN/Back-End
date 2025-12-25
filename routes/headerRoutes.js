@@ -9,9 +9,11 @@ export default [
     path: "/api/header",
     handler: getHeaderLabels,
   },
+  // Route POST (Create) dihapus
   {
     method: "PUT",
-    path: "/api/header/{key}",
+    path: "/api/header/{id}",
     handler: updateHeaderLabel,
   },
+  // Route DELETE (Hapus) dihapus
 ];

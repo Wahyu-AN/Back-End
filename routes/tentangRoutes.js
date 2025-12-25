@@ -1,4 +1,3 @@
-// back end/routes/tentangRoutes.js
 import { TentangController } from "../controllers/tentangController.js";
 
 const tentangRoutes = [
@@ -20,8 +19,9 @@ const tentangRoutes = [
     handler: TentangController.create,
     options: {
       payload: {
+        output: "stream",
         parse: true,
-        output: "data",
+        allow: "multipart/form-data",
         multipart: true,
         maxBytes: 10 * 1024 * 1024,
       },
@@ -34,8 +34,9 @@ const tentangRoutes = [
     handler: TentangController.update,
     options: {
       payload: {
+        output: "stream",
         parse: true,
-        output: "data",
+        allow: "multipart/form-data",
         multipart: true,
         maxBytes: 10 * 1024 * 1024,
       },
@@ -48,15 +49,15 @@ const tentangRoutes = [
     handler: TentangController.remove,
   },
 
-  // Upload image
   {
     method: "POST",
     path: "/tentang-kami/upload-image",
     handler: TentangController.uploadImage,
     options: {
       payload: {
-        parse: true,
         output: "stream",
+        parse: true,
+        allow: "multipart/form-data",
         multipart: true,
         maxBytes: 10 * 1024 * 1024,
       },

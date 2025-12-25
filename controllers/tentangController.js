@@ -1,93 +1,77 @@
-// controllers/tentangController.js
 import fs from "fs";
 import path from "path";
 import Boom from "@hapi/boom";
 import { TentangModel } from "../models/tentangModels.js";
 import { fileURLToPath } from "url";
 
-// ===============================
-// FIX __dirname (ES Module)
-// ===============================
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-// ===============================
-// Folder Upload
-// ===============================
+// 1. Setup Folder
 const FOLDER_NAME = "TentangKami";
 const UPLOAD_DIR = path.join(__dirname, "..", "assets", FOLDER_NAME);
 
-// Jika folder belum ada → buat
 if (!fs.existsSync(UPLOAD_DIR)) {
   fs.mkdirSync(UPLOAD_DIR, { recursive: true });
 }
 
-// ===============================
-// HELPER: Format Response
-// Agar DB bersih (cuma nama file), tapi Frontend terima path lengkap
-// ===============================
-const formatResponse = (item) => {
-  if (!item) return null;
-  // Jika ada image_path tapi belum ada '/assets/', tambahkan manual
-  if (item.image_path && !item.image_path.startsWith("/assets/")) {
-    return {
-      ...item,
-      image_path: `/assets/${FOLDER_NAME}/${item.image_path}`,
-    };
+// 2. Helper: Delete File
+const deleteFile = (relativePath) => {
+  if (!relativePath) return;
+  const fileName = path.basename(relativePath);
+  const fullPath = path.join(UPLOAD_DIR, fileName);
+  if (fs.existsSync(fullPath)) {
+    try {
+      fs.unlinkSync(fullPath);
+      console.log(`Deleted: ${fullPath}`);
+    } catch (e) {
+      console.error(`Error deleting file: ${e.message}`);
+    }
   }
-  return item;
+};
+
+// 3. Helper: Save File
+const saveFile = (file) => {
+  if (!file || !file.hapi || !file.hapi.filename) return null;
+
+  const filename = file.hapi.filename;
+  const ext = path.extname(filename).toLowerCase();
+  const uniqueName = `${Date.now()}-${Math.round(Math.random() * 1e9)}${ext}`;
+  const uploadPath = path.join(UPLOAD_DIR, uniqueName);
+
+  const fileStream = fs.createWriteStream(uploadPath);
+  return new Promise((resolve, reject) => {
+    file.pipe(fileStream);
+    file.on("error", reject);
+    file.on("end", () => resolve(`/assets/${FOLDER_NAME}/${uniqueName}`));
+  });
 };
 
 export const TentangController = {
-  // ===============================
-  // GET semua data
-  // ===============================
   async getAll(request, h) {
-    const rows = await TentangModel.getAll();
-    // Format path sebelum dikirim
-    const data = rows.map((item) => formatResponse(item));
+    const data = await TentangModel.getAll();
     return h.response({ success: true, data }).code(200);
   },
 
-  // ===============================
-  // GET data aktif
-  // ===============================
   async getActive(request, h) {
-    const rawItem = await TentangModel.getActive();
-    const item = formatResponse(rawItem);
-    return h.response({ success: true, data: item }).code(200);
+    const data = await TentangModel.getActive();
+    return h.response({ success: true, data }).code(200);
   },
 
-  // ===============================
-  // GET by ID
-  // ===============================
   async getById(request, h) {
-    const id = request.params.id;
-    const rawItem = await TentangModel.getById(id);
-
-    if (!rawItem)
-      return h.response({ success: false, message: "Not found" }).code(404);
-
-    const item = formatResponse(rawItem);
-    return h.response({ success: true, data: item }).code(200);
+    const data = await TentangModel.getById(request.params.id);
+    if (!data) return Boom.notFound();
+    return h.response({ success: true, data }).code(200);
   },
 
-  // ===============================
-  // CREATE
-  // ===============================
   async create(request, h) {
     try {
-      const payload = request.payload || {};
+      const payload = request.payload;
 
-      // LOGIC PEMBERSIHAN PATH
-      // Jika payload mengirim path lengkap "/assets/TentangKami/abc.png",
-      // kita ambil "abc.png" nya saja.
-      let cleanImagePath = payload.image_path || null;
-      if (
-        cleanImagePath &&
-        cleanImagePath.includes(`/assets/${FOLDER_NAME}/`)
-      ) {
-        cleanImagePath = path.basename(cleanImagePath);
+      let imagePath = null;
+      // Cek apakah ada file yang diupload
+      if (payload.image_path && payload.image_path.hapi) {
+        imagePath = await saveFile(payload.image_path);
       }
 
       const data = {
@@ -103,13 +87,12 @@ export const TentangController = {
         feature_2_text: payload.feature_2_text,
         feature_3_title: payload.feature_3_title,
         feature_3_text: payload.feature_3_text,
-        image_path: cleanImagePath, // Simpan nama file saja
+        image_path: imagePath,
         cta_title: payload.cta_title,
         cta_text: payload.cta_text,
         is_active: payload.is_active || "tidak_digunakan",
       };
 
-      // Jika ditandai aktif, matikan yang lain
       if (data.is_active === "digunakan") {
         await TentangModel.deactivateAllExcept(null);
       }
@@ -118,26 +101,32 @@ export const TentangController = {
       return h.response({ success: true, id: insertId }).code(201);
     } catch (err) {
       console.error(err);
-      throw Boom.internal(err.message);
+      return Boom.badImplementation(err.message);
     }
   },
 
-  // ===============================
-  // UPDATE
-  // ===============================
   async update(request, h) {
     try {
       const id = request.params.id;
-      const payload = request.payload || {};
+      const payload = request.payload;
 
-      // LOGIC PEMBERSIHAN PATH
-      let cleanImagePath = payload.image_path;
-      if (
-        cleanImagePath &&
-        cleanImagePath.includes(`/assets/${FOLDER_NAME}/`)
-      ) {
-        cleanImagePath = path.basename(cleanImagePath);
+      // 1. Ambil data lama dari DB untuk mendapatkan path gambar lama
+      const oldData = await TentangModel.getById(id);
+      if (!oldData) return Boom.notFound("Data not found");
+
+      let finalImagePath = oldData.image_path;
+
+      // 2. Logic Ganti Foto:
+      // Hanya lakukan jika payload.image_path ada DAN memiliki properti .hapi (artinya itu file binary baru)
+      if (payload.image_path && payload.image_path.hapi) {
+        // Hapus foto lama jika ada
+        if (oldData.image_path) {
+          deleteFile(oldData.image_path);
+        }
+        // Simpan foto baru
+        finalImagePath = await saveFile(payload.image_path);
       }
+      // Jika tidak ada file baru, finalImagePath tetap menggunakan oldData.image_path
 
       const data = {
         title: payload.title,
@@ -152,109 +141,59 @@ export const TentangController = {
         feature_2_text: payload.feature_2_text,
         feature_3_title: payload.feature_3_title,
         feature_3_text: payload.feature_3_text,
-        image_path: cleanImagePath, // Simpan nama file saja
+        image_path: finalImagePath, // Path yang sudah diputuskan (baru atau lama)
         cta_title: payload.cta_title,
         cta_text: payload.cta_text,
         is_active: payload.is_active,
       };
 
-      // Jika ditandai aktif → nonaktifkan yang lain
+      // Jika user mengaktifkan item ini, matikan item lainnya
       if (data.is_active === "digunakan") {
         await TentangModel.deactivateAllExcept(id);
       }
 
       await TentangModel.update(id, data);
-      return h.response({ success: true, message: "Updated" }).code(200);
+      return h
+        .response({
+          success: true,
+          message: "Updated successfully",
+          image: finalImagePath,
+        })
+        .code(200);
     } catch (err) {
-      console.error(err);
-      throw Boom.internal(err.message);
+      console.error("Update Error:", err);
+      return Boom.badImplementation(err.message);
     }
   },
 
-  // ===============================
-  // DELETE
-  // ===============================
   async remove(request, h) {
     try {
       const id = request.params.id;
       const item = await TentangModel.getById(id);
 
-      if (!item)
-        return h.response({ success: false, message: "Not found" }).code(404);
+      if (!item) return Boom.notFound();
+      if (item.is_active === "digunakan")
+        return Boom.badRequest(
+          "Tidak bisa menghapus data yang sedang Aktif (Digunakan)."
+        );
 
-      if (item.is_active === "digunakan") {
-        return h
-          .response({
-            success: false,
-            message: "Tidak dapat menghapus data yang sedang digunakan",
-          })
-          .code(400);
-      }
-
-      // Jika ada image → hapus file
-      // Karena di DB sekarang cuma "nama.png", kita harus gabung dengan UPLOAD_DIR
+      // Hapus Foto fisik
       if (item.image_path) {
-        // Cek apakah path masih format lama (full path) atau format baru (nama file saja)
-        let filename = item.image_path;
-        if (filename.includes("/")) {
-          filename = path.basename(filename);
-        }
-
-        const imageFile = path.join(UPLOAD_DIR, filename);
-        if (fs.existsSync(imageFile)) {
-          fs.unlinkSync(imageFile);
-        }
+        deleteFile(item.image_path);
       }
 
       await TentangModel.delete(id);
       return h.response({ success: true, message: "Deleted" }).code(200);
     } catch (err) {
       console.error(err);
-      throw Boom.internal(err.message);
+      return Boom.badImplementation(err.message);
     }
   },
 
-  // ===============================
-  // UPLOAD GAMBAR
-  // ===============================
   async uploadImage(request, h) {
-    try {
-      const data = request.payload;
-      const file = data.file;
-
-      if (!file || !file.hapi) return Boom.badRequest("File required");
-
-      const filename = file.hapi.filename;
-      const ext = path.extname(filename).toLowerCase();
-
-      // Validasi ekstensi gambar
-      const allowed = [".jpg", ".jpeg", ".png", ".webp"];
-      if (!allowed.includes(ext)) {
-        return Boom.badRequest("Only JPG, PNG, or WEBP allowed");
-      }
-
-      const safeName = `${Date.now()}-${Math.round(Math.random() * 1e6)}${ext}`;
-
-      const dest = path.join(UPLOAD_DIR, safeName);
-
-      // Simpan file
-      const fileStream = fs.createWriteStream(dest);
-
-      await new Promise((resolve, reject) => {
-        file.pipe(fileStream);
-        file.on("end", resolve);
-        file.on("error", reject);
-      });
-
-      // Path public yang dikirim ke frontend (PREVIEW)
-      // Biarkan ini return path lengkap supaya Frontend bisa langsung menampilkan preview
-      // Nanti saat CREATE/UPDATE dipanggil, controller akan membersihkannya.
-      const publicPath = `/assets/${FOLDER_NAME}/${safeName}`;
-
-      return h.response({ success: true, path: publicPath }).code(201);
-    } catch (err) {
-      console.error(err);
-      throw Boom.internal(err.message);
-    }
+    const file = request.payload.file;
+    if (!file) return Boom.badRequest("No file uploaded");
+    const pathUrl = await saveFile(file);
+    return { success: true, path: pathUrl };
   },
 };

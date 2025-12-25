@@ -15,10 +15,11 @@ const kontakRoutes = [
     handler: KontakController.create,
     options: {
       payload: {
+        output: "stream",
         parse: true,
-        output: "data",
+        allow: "multipart/form-data",
         multipart: true,
-        maxBytes: 10 * 1024 * 1024,
+        maxBytes: 10 * 1024 * 1024, // 10MB
       },
     },
   },
@@ -29,8 +30,9 @@ const kontakRoutes = [
     handler: KontakController.update,
     options: {
       payload: {
+        output: "stream",
         parse: true,
-        output: "data",
+        allow: "multipart/form-data",
         multipart: true,
         maxBytes: 10 * 1024 * 1024,
       },
@@ -38,21 +40,6 @@ const kontakRoutes = [
   },
 
   { method: "DELETE", path: "/kontak/{id}", handler: KontakController.remove },
-
-  // Upload Image (Generic for Contact section)
-  {
-    method: "POST",
-    path: "/kontak/upload-image",
-    handler: KontakController.uploadImage,
-    options: {
-      payload: {
-        parse: true,
-        output: "stream",
-        multipart: true,
-        maxBytes: 10 * 1024 * 1024,
-      },
-    },
-  },
 ];
 
 export default kontakRoutes;

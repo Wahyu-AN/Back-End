@@ -26,6 +26,7 @@ export const KontakModel = {
   },
 
   async create(data) {
+    // Pastikan urutan replacements sesuai dengan Query
     const {
       cta_title,
       cta_description,
@@ -115,10 +116,10 @@ export const KontakModel = {
   },
 
   async delete(id) {
-    await sequelize.query(
-      "DELETE FROM kontak_contents WHERE id = ? AND is_active = 'tidak_digunakan'",
-      { replacements: [id], type: QueryTypes.DELETE }
-    );
+    await sequelize.query("DELETE FROM kontak_contents WHERE id = ?", {
+      replacements: [id],
+      type: QueryTypes.DELETE,
+    });
   },
 
   async deactivateAllExcept(id = null) {

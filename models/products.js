@@ -27,12 +27,26 @@ const Product = sequelize.define(
       allowNull: false,
       defaultValue: 0.0,
     },
-    // KOLOM BARU
+    // --- KOLOM BARU & PERUBAHAN POSISI ---
     min_stock: {
       type: DataTypes.INTEGER,
       allowNull: false,
-      defaultValue: 5, // Default jika user tidak isi
+      defaultValue: 5,
     },
+    // Atribut Baru (Nullable/Optional)
+    image: {
+      type: DataTypes.STRING, // Menyimpan nama file (misal: product-123.jpg)
+      allowNull: true,
+    },
+    tag: {
+      type: DataTypes.STRING, // Misal: "Best Seller", "New Arrival"
+      allowNull: true,
+    },
+    external_link: {
+      type: DataTypes.STRING, // Link Shopee, Tokopedia, dll
+      allowNull: true,
+    },
+    // -------------------------------------
     is_active: {
       type: DataTypes.ENUM("yes", "no"),
       allowNull: false,

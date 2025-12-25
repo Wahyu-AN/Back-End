@@ -7,80 +7,105 @@ import { fileURLToPath } from "url";
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-// Folder Upload (Hanya untuk CTA Image)
+// 1. Tentukan Folder Penyimpanan
 const FOLDER_NAME = "Kontak";
+// Path fisik di server: D:\Projek...\assets\Kontak
 const UPLOAD_DIR = path.join(__dirname, "..", "assets", FOLDER_NAME);
 
+// Buat folder jika belum ada
 if (!fs.existsSync(UPLOAD_DIR)) {
   fs.mkdirSync(UPLOAD_DIR, { recursive: true });
 }
 
-// Helper: Bersihkan Path (Hanya nama file)
-const cleanPath = (fullPath) => {
-  if (fullPath && fullPath.includes(`/assets/${FOLDER_NAME}/`)) {
-    return path.basename(fullPath);
+// 2. Fungsi Helper: Hapus File Fisik
+const deleteFile = (dbPath) => {
+  if (!dbPath) return;
+
+  // DB mungkin menyimpan "/assets/Kontak/file.png" ATAU cuma "file.png"
+  // Kita ambil nama filenya saja untuk keamanan
+  const fileName = path.basename(dbPath);
+  const fullPath = path.join(UPLOAD_DIR, fileName);
+
+  if (fs.existsSync(fullPath)) {
+    try {
+      fs.unlinkSync(fullPath);
+      console.log(`[Kontak] Deleted old image: ${fullPath}`);
+    } catch (err) {
+      console.error(`[Kontak] Failed to delete image: ${fullPath}`, err);
+    }
+  } else {
+    console.log(`[Kontak] File not found to delete: ${fullPath}`);
   }
-  return fullPath;
 };
 
-// Helper: Format Response (Hanya untuk cta_image_path)
-const formatResponse = (item) => {
-  if (!item) return null;
-  const formatted = { ...item };
+// 3. Fungsi Helper: Simpan File Baru
+const saveFile = (file) => {
+  if (!file || !file.hapi || !file.hapi.filename) return null;
 
-  // Hanya CTA Image yang berupa file lokal
-  if (
-    formatted.cta_image_path &&
-    !formatted.cta_image_path.startsWith("/assets/")
-  ) {
-    formatted.cta_image_path = `/assets/${FOLDER_NAME}/${formatted.cta_image_path}`;
+  const filename = file.hapi.filename;
+  const ext = path.extname(filename).toLowerCase();
+
+  // Validasi ekstensi sederhana
+  if (![".jpg", ".jpeg", ".png", ".webp"].includes(ext)) {
+    throw new Error("Invalid image format");
   }
 
-  return formatted;
+  // Generate nama unik
+  const uniqueName = `${Date.now()}-${Math.round(Math.random() * 1e9)}${ext}`;
+  const uploadPath = path.join(UPLOAD_DIR, uniqueName);
+  const fileStream = fs.createWriteStream(uploadPath);
+
+  return new Promise((resolve, reject) => {
+    file.pipe(fileStream);
+    file.on("error", (err) => reject(err));
+    file.on("end", () => {
+      // KITA SIMPAN PATH RELATIF WEB AGAR MUDAH DI FRONTEND
+      // Contoh: /assets/Kontak/123123-123.png
+      resolve(`/assets/${FOLDER_NAME}/${uniqueName}`);
+    });
+  });
 };
 
 export const KontakController = {
   async getAll(request, h) {
-    const rows = await KontakModel.getAll();
-    const data = rows.map((item) => formatResponse(item));
+    const data = await KontakModel.getAll();
     return h.response({ success: true, data }).code(200);
   },
 
   async getActive(request, h) {
-    const rawItem = await KontakModel.getActive();
-    const data = formatResponse(rawItem);
+    const data = await KontakModel.getActive();
     return h.response({ success: true, data }).code(200);
   },
 
   async getById(request, h) {
-    const id = request.params.id;
-    const rawItem = await KontakModel.getById(id);
-    if (!rawItem)
-      return h.response({ success: false, message: "Not found" }).code(404);
-    const data = formatResponse(rawItem);
+    const data = await KontakModel.getById(request.params.id);
+    if (!data) return Boom.notFound("Data not found");
     return h.response({ success: true, data }).code(200);
   },
 
   async create(request, h) {
     try {
-      const payload = request.payload || {};
+      const payload = request.payload;
+
+      // Handle Image Upload
+      let imagePath = null;
+      if (payload.cta_image_path && payload.cta_image_path.hapi) {
+        imagePath = await saveFile(payload.cta_image_path);
+      }
 
       const data = {
         cta_title: payload.cta_title,
         cta_description: payload.cta_description,
         cta_button_text: payload.cta_button_text,
         cta_link: payload.cta_link,
-        cta_image_path: cleanPath(payload.cta_image_path), // File Upload
+        cta_image_path: imagePath, // Path web (/assets/...) atau null
 
         gallery_title: payload.gallery_title,
         gallery_subtitle: payload.gallery_subtitle,
-
-        // Link Instagram (String biasa)
         gallery_1_link: payload.gallery_1_link,
         gallery_2_link: payload.gallery_2_link,
         gallery_3_link: payload.gallery_3_link,
         gallery_4_link: payload.gallery_4_link,
-
         is_active: payload.is_active || "tidak_digunakan",
       };
 
@@ -89,33 +114,55 @@ export const KontakController = {
       }
 
       const insertId = await KontakModel.create(data);
-      return h.response({ success: true, id: insertId }).code(201);
+      return h
+        .response({
+          success: true,
+          message: "Created successfully",
+          id: insertId,
+        })
+        .code(201);
     } catch (err) {
       console.error(err);
-      throw Boom.internal(err.message);
+      return Boom.badImplementation(err.message);
     }
   },
 
   async update(request, h) {
     try {
       const id = request.params.id;
-      const payload = request.payload || {};
+      const payload = request.payload;
+
+      // 1. Ambil data lama dari DB
+      const oldData = await KontakModel.getById(id);
+      if (!oldData) return Boom.notFound("Data not found");
+
+      let finalImagePath = oldData.cta_image_path; // Default: Pakai gambar lama
+
+      // 2. Cek apakah ada file baru yang diupload
+      if (payload.cta_image_path && payload.cta_image_path.hapi) {
+        // A. Hapus file lama jika ada
+        if (oldData.cta_image_path) {
+          deleteFile(oldData.cta_image_path);
+        }
+        // B. Simpan file baru
+        finalImagePath = await saveFile(payload.cta_image_path);
+      }
+      // Jika payload.cta_image_path dikirim tapi bukan file (misal string "null" atau undefined dari form),
+      // kita tetap pertahankan finalImagePath = oldData.cta_image_path di atas.
 
       const data = {
         cta_title: payload.cta_title,
         cta_description: payload.cta_description,
         cta_button_text: payload.cta_button_text,
         cta_link: payload.cta_link,
-        cta_image_path: cleanPath(payload.cta_image_path),
+        cta_image_path: finalImagePath, // Path baru atau Path lama
 
         gallery_title: payload.gallery_title,
         gallery_subtitle: payload.gallery_subtitle,
-
         gallery_1_link: payload.gallery_1_link,
         gallery_2_link: payload.gallery_2_link,
         gallery_3_link: payload.gallery_3_link,
         gallery_4_link: payload.gallery_4_link,
-
         is_active: payload.is_active,
       };
 
@@ -124,10 +171,12 @@ export const KontakController = {
       }
 
       await KontakModel.update(id, data);
-      return h.response({ success: true, message: "Updated" }).code(200);
+      return h
+        .response({ success: true, message: "Updated successfully" })
+        .code(200);
     } catch (err) {
       console.error(err);
-      throw Boom.internal(err.message);
+      return Boom.badImplementation(err.message);
     }
   },
 
@@ -136,57 +185,26 @@ export const KontakController = {
       const id = request.params.id;
       const item = await KontakModel.getById(id);
 
-      if (!item)
-        return h.response({ success: false, message: "Not found" }).code(404);
+      if (!item) return Boom.notFound("Data not found");
       if (item.is_active === "digunakan") {
-        return h
-          .response({ success: false, message: "Sedang digunakan" })
-          .code(400);
+        return Boom.badRequest(
+          "Cannot delete active content. Please switch active content first."
+        );
       }
 
-      // Hapus file fisik (Hanya CTA Image)
+      // Hapus File Fisik
       if (item.cta_image_path) {
-        let filename = item.cta_image_path;
-        if (filename.includes("/")) filename = path.basename(filename);
-        const filePath = path.join(UPLOAD_DIR, filename);
-        if (fs.existsSync(filePath)) fs.unlinkSync(filePath);
+        deleteFile(item.cta_image_path);
       }
 
+      // Hapus Data DB
       await KontakModel.delete(id);
-      return h.response({ success: true, message: "Deleted" }).code(200);
-    } catch (err) {
-      console.error(err);
-      throw Boom.internal(err.message);
-    }
-  },
-
-  async uploadImage(request, h) {
-    try {
-      const data = request.payload;
-      const file = data.file;
-      if (!file || !file.hapi) return Boom.badRequest("File required");
-
-      const filename = file.hapi.filename;
-      const ext = path.extname(filename).toLowerCase();
-      if (![".jpg", ".jpeg", ".png", ".webp"].includes(ext))
-        return Boom.badRequest("Invalid image");
-
-      const safeName = `${Date.now()}-${Math.round(Math.random() * 1e6)}${ext}`;
-      const dest = path.join(UPLOAD_DIR, safeName);
-      const fileStream = fs.createWriteStream(dest);
-
-      await new Promise((resolve, reject) => {
-        file.pipe(fileStream);
-        file.on("end", resolve);
-        file.on("error", reject);
-      });
-
       return h
-        .response({ success: true, path: `/assets/${FOLDER_NAME}/${safeName}` })
-        .code(201);
+        .response({ success: true, message: "Deleted successfully" })
+        .code(200);
     } catch (err) {
       console.error(err);
-      throw Boom.internal(err.message);
+      return Boom.badImplementation(err.message);
     }
   },
 };
