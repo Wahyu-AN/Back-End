@@ -6,6 +6,7 @@ import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
 import crypto from "crypto";
+import { logActivity } from "../utils/activityLogger.js"; // IMPORT LOGGER
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -86,6 +87,15 @@ export const updateProfileInfo = async (request, h) => {
       nohp: nohp ? encrypt(nohp) : user.nohp,
       kelamin: kelamin || user.kelamin,
     });
+
+    // LOG SUCCESS
+    await logActivity(
+      request,
+      "Profile",
+      "Update Info",
+      `User memperbarui profil`,
+      "Success"
+    );
 
     return h.response({ message: "Profil berhasil diperbarui" }).code(200);
   } catch (error) {
@@ -177,6 +187,15 @@ export const uploadProfilePhoto = async (request, h) => {
       });
     }
 
+    // LOG SUCCESS
+    await logActivity(
+      request,
+      "Profile",
+      "Upload Photo",
+      `User ganti foto profil`,
+      "Success"
+    );
+
     return h
       .response({
         message: "Foto berhasil disimpan",
@@ -212,6 +231,15 @@ export const deleteProfilePhoto = async (request, h) => {
     }
 
     await photo.destroy();
+
+    // LOG SUCCESS
+    await logActivity(
+      request,
+      "Profile",
+      "Delete Photo",
+      `User hapus foto profil`,
+      "Success"
+    );
 
     return h.response({ message: "Foto berhasil dihapus" }).code(200);
   } catch (error) {
@@ -319,6 +347,15 @@ export const saveNewPassword = async (request, h) => {
     const user = await User.findByPk(userId);
     await user.update({ password: encrypt(newPassword) });
     await record.destroy();
+
+    // LOG SUCCESS
+    await logActivity(
+      request,
+      "Profile",
+      "Change Pass",
+      `User ganti password`,
+      "Success"
+    );
 
     return h.response({ message: "Password berhasil diganti" }).code(200);
   } catch (error) {

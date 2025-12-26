@@ -7,6 +7,7 @@ import fs from "fs";
 import { connectDB } from "./config/database.js";
 import { defineAssociations } from "./config/associations.js";
 
+// ... Import Routes Lainnya ...
 import authRoutes from "./routes/authRoutes.js";
 import userRoutes from "./routes/userRoutes.js";
 import headerRoutes from "./routes/headerRoutes.js";
@@ -23,7 +24,8 @@ import { adminRoutes } from "./routes/adminRoutes.js";
 import { inventoryRoutes } from "./routes/inventoryRoutes.js";
 import { transactionRoutes } from "./routes/transactionRoutes.js";
 import { dashboardRoutes } from "./routes/dashboardRoutes.js";
-import { profileRoutes } from "./routes/profileRoutes.js"; // <<< IMPORT BARU
+import { profileRoutes } from "./routes/profileRoutes.js";
+import { auditLogRoutes } from "./routes/auditLogRoutes.js"; // <--- IMPORT BARU
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = Path.dirname(__filename);
@@ -63,9 +65,9 @@ const init = async () => {
   defineAssociations();
   console.log("✅ Database Associations defined...");
 
-  // Pastikan folder Profile ada
+  // ... Folder checking logic ...
   const uploadDir = Path.join(__dirname, "assets", "Product");
-  const profileDir = Path.join(__dirname, "assets", "Profile"); // <<< Pastikan folder ini
+  const profileDir = Path.join(__dirname, "assets", "Profile");
   if (!fs.existsSync(uploadDir)) {
     fs.mkdirSync(uploadDir, { recursive: true });
   }
@@ -108,7 +110,8 @@ const init = async () => {
   server.route(inventoryRoutes);
   server.route(transactionRoutes);
   server.route(dashboardRoutes);
-  server.route(profileRoutes); // <<< REGISTER DI SINI
+  server.route(profileRoutes);
+  server.route(auditLogRoutes); // <--- REGISTER DI SINI
 
   await server.start();
   console.log(`✅ Server running at: ${server.info.uri}`);

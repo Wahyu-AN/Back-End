@@ -3,6 +3,7 @@ import path from "path";
 import Boom from "@hapi/boom";
 import { TentangModel } from "../models/tentangModels.js";
 import { fileURLToPath } from "url";
+import { logActivity } from "../utils/activityLogger.js"; // IMPORT LOGGER
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -98,6 +99,16 @@ export const TentangController = {
       }
 
       const insertId = await TentangModel.create(data);
+
+      // LOG SUCCESS
+      await logActivity(
+        request,
+        "CMS",
+        "Create Tentang Kami",
+        `Membuat konten Tentang Kami baru`,
+        "Success"
+      );
+
       return h.response({ success: true, id: insertId }).code(201);
     } catch (err) {
       console.error(err);
@@ -153,6 +164,16 @@ export const TentangController = {
       }
 
       await TentangModel.update(id, data);
+
+      // LOG SUCCESS
+      await logActivity(
+        request,
+        "CMS",
+        "Update Tentang Kami",
+        `Update konten ID ${id}`,
+        "Success"
+      );
+
       return h
         .response({
           success: true,
@@ -183,6 +204,16 @@ export const TentangController = {
       }
 
       await TentangModel.delete(id);
+
+      // LOG SUCCESS
+      await logActivity(
+        request,
+        "CMS",
+        "Delete Tentang Kami",
+        `Hapus konten ID ${id}`,
+        "Success"
+      );
+
       return h.response({ success: true, message: "Deleted" }).code(200);
     } catch (err) {
       console.error(err);

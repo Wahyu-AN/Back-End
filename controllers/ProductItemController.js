@@ -3,6 +3,7 @@ import Product from "../models/products.js";
 import Color from "../models/colors.js";
 import Boom from "@hapi/boom";
 import { sequelize } from "../config/database.js";
+import { logActivity } from "../utils/activityLogger.js"; // IMPORT LOGGER
 
 export const ProductItemController = {
   // GET ALL ITEMS BY PRODUCT ID
@@ -86,6 +87,15 @@ export const ProductItemController = {
 
       await transaction.commit();
 
+      // LOG SUCCESS
+      await logActivity(
+        request,
+        "Inventaris",
+        "Create Batch",
+        `Generate ${quantity} item untuk produk ${product.name}`,
+        "Success"
+      );
+
       return h
         .response({
           message: `Berhasil membuat ${quantity} item barang.`,
@@ -115,6 +125,16 @@ export const ProductItemController = {
       if (!item) return Boom.notFound("Item tidak ditemukan");
 
       await item.update({ is_active: "no" });
+
+      // LOG SUCCESS
+      await logActivity(
+        request,
+        "Inventaris",
+        "Delete Item",
+        `Hapus item stok SKU: ${item.item_sku}`,
+        "Success"
+      );
+
       return h
         .response({ message: "Item berhasil dihapus (soft delete)" })
         .code(200);

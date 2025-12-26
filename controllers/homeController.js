@@ -1,6 +1,7 @@
 import fs from "fs";
 import Path from "path";
 import { HomeModel } from "../models/homeModels.js";
+import { logActivity } from "../utils/activityLogger.js"; // IMPORT LOGGER
 
 // Ganti folder upload dari 'Header' menjadi 'Home'
 const UPLOAD_FOLDER = "Home";
@@ -96,6 +97,15 @@ export const HomeController = {
 
     const id = await HomeModel.create(data);
 
+    // LOG SUCCESS
+    await logActivity(
+      request,
+      "CMS",
+      "Create Home Content",
+      `Membuat konten Home baru`,
+      "Success"
+    );
+
     return h
       .response({
         success: true,
@@ -149,6 +159,15 @@ export const HomeController = {
 
     await HomeModel.update(id, data);
 
+    // LOG SUCCESS
+    await logActivity(
+      request,
+      "CMS",
+      "Update Home Content",
+      `Update konten Home ID ${id}`,
+      "Success"
+    );
+
     return h
       .response({
         success: true,
@@ -175,6 +194,15 @@ export const HomeController = {
     await HomeModel.delete(id);
 
     // Optional: Hapus file fisik jika diperlukan (bisa ditambahkan nanti)
+
+    // LOG SUCCESS
+    await logActivity(
+      request,
+      "CMS",
+      "Delete Home Content",
+      `Hapus konten Home ID ${id}`,
+      "Success"
+    );
 
     return h
       .response({

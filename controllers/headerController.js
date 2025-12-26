@@ -1,6 +1,7 @@
 import HeaderLabels from "../models/headerLabels.js";
 import { sequelize } from "../config/database.js";
 import { QueryTypes } from "sequelize";
+import { logActivity } from "../utils/activityLogger.js"; // IMPORT LOGGER
 
 export const getHeaderLabels = async (request, h) => {
   try {
@@ -25,6 +26,15 @@ export const updateHeaderLabel = async (request, h) => {
         replacements: [label_text, id],
         type: QueryTypes.UPDATE,
       }
+    );
+
+    // LOG SUCCESS
+    await logActivity(
+      request,
+      "CMS",
+      "Update Header Label",
+      `Update label ID ${id} menjadi '${label_text}'`,
+      "Success"
     );
 
     return h

@@ -4,7 +4,8 @@ import UserLocation from "../models/user_location.js";
 import Location from "../models/locations.js";
 import { encrypt, decrypt } from "../utils/cryptoUtils.js";
 import { sequelize } from "../config/database.js";
-import { Op } from "sequelize"; // Tambahkan import Op
+import { Op } from "sequelize";
+import { logActivity } from "../utils/activityLogger.js"; // IMPORT LOGGER
 
 // =======================
 // GET ALL ADMINS
@@ -67,6 +68,13 @@ export const createAdmin = async (request, h) => {
     for (const u of existingUsers) {
       if (decrypt(u.email) === email) {
         await t.rollback();
+        await logActivity(
+          request,
+          "Admin",
+          "Create",
+          `Gagal: Email duplikat (${email})`,
+          "Failed"
+        );
         return h.response({ error: "Email sudah digunakan" }).code(400);
       }
     }
@@ -78,6 +86,13 @@ export const createAdmin = async (request, h) => {
       });
       if (locationTaken) {
         await t.rollback();
+        await logActivity(
+          request,
+          "Admin",
+          "Create",
+          `Gagal: Lokasi ID ${outlet_id} sudah dipakai`,
+          "Failed"
+        );
         return h
           .response({ error: "Lokasi ini sudah digunakan oleh admin lain" })
           .code(400);
@@ -110,9 +125,26 @@ export const createAdmin = async (request, h) => {
     }
 
     await t.commit();
+
+    // LOG SUCCESS
+    await logActivity(
+      request,
+      "Admin",
+      "Create",
+      `Membuat Admin baru: ${name} (${email})`,
+      "Success"
+    );
+
     return h.response({ message: "Admin berhasil dibuat" }).code(201);
   } catch (error) {
     await t.rollback();
+    await logActivity(
+      request,
+      "Admin",
+      "Create",
+      `Error: ${error.message}`,
+      "Failed"
+    );
     return h.response({ error: error.message }).code(500);
   }
 };
@@ -153,6 +185,13 @@ export const updateAdmin = async (request, h) => {
 
       if (locationTaken) {
         await t.rollback();
+        await logActivity(
+          request,
+          "Admin",
+          "Update",
+          `Gagal Update ID ${id}: Lokasi bentrok`,
+          "Failed"
+        );
         return h
           .response({ error: "Lokasi ini sudah digunakan oleh admin lain" })
           .code(400);
@@ -170,6 +209,16 @@ export const updateAdmin = async (request, h) => {
     }
 
     await t.commit();
+
+    // LOG SUCCESS
+    await logActivity(
+      request,
+      "Admin",
+      "Update",
+      `Update data Admin ID: ${id}`,
+      "Success"
+    );
+
     return h.response({ message: "Data admin berhasil diperbarui" }).code(200);
   } catch (error) {
     await t.rollback();
@@ -195,6 +244,15 @@ export const softDeleteAdmin = async (request, h) => {
     if (status) await status.update({ is_active: "no" });
     else await AdminStatus.create({ user_id: id, is_active: "no" });
 
+    // LOG SUCCESS
+    await logActivity(
+      request,
+      "Admin",
+      "Deactivate",
+      `Nonaktifkan Admin ID: ${id}`,
+      "Success"
+    );
+
     return h.response({ message: "Admin dinonaktifkan" }).code(200);
   } catch (error) {
     return h.response({ error: error.message }).code(500);
@@ -219,6 +277,15 @@ export const restoreAdmin = async (request, h) => {
     if (status) await status.update({ is_active: "yes" });
     else await AdminStatus.create({ user_id: id, is_active: "yes" });
 
+    // LOG SUCCESS
+    await logActivity(
+      request,
+      "Admin",
+      "Restore",
+      `Mengaktifkan kembali Admin ID: ${id}`,
+      "Success"
+    );
+
     return h.response({ message: "Admin berhasil dipulihkan" }).code(200);
   } catch (error) {
     return h.response({ error: error.message }).code(500);
@@ -240,6 +307,16 @@ export const hardDeleteAdmin = async (request, h) => {
     }
 
     await user.destroy();
+
+    // LOG SUCCESS
+    await logActivity(
+      request,
+      "Admin",
+      "Delete",
+      `Hapus permanen Admin ID: ${id}`,
+      "Success"
+    );
+
     return h.response({ message: "Admin dihapus permanen" }).code(200);
   } catch (error) {
     return h.response({ error: error.message }).code(500);
@@ -251,9 +328,6 @@ export const hardDeleteAdmin = async (request, h) => {
 // =======================
 export const getAvailableLocations = async (request, h) => {
   try {
-    // Kita tetap mengambil SEMUA lokasi aktif.
-    // Filter "Available" akan dilakukan di Front End agar lebih dinamis
-    // saat Edit User (agar lokasi user sendiri tetap muncul).
     const locations = await Location.findAll({
       where: { is_active: "yes" },
       attributes: ["id", "name"],

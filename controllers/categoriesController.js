@@ -1,4 +1,5 @@
 import Category from "../models/categories.js";
+import { logActivity } from "../utils/activityLogger.js"; // IMPORT LOGGER
 
 // ==============================
 // CREATE (Wajib Login & Super_Admin)
@@ -29,6 +30,15 @@ export const createCategory = async (request, h) => {
       description,
       is_active: "yes", // Default aktif
     });
+
+    // LOG SUCCESS
+    await logActivity(
+      request,
+      "Category",
+      "Create",
+      `Membuat kategori: ${name}`,
+      "Success"
+    );
 
     return h
       .response({
@@ -102,6 +112,15 @@ export const updateCategory = async (request, h) => {
 
     await category.update({ name, description });
 
+    // LOG SUCCESS
+    await logActivity(
+      request,
+      "Category",
+      "Update",
+      `Update kategori ID ${id}`,
+      "Success"
+    );
+
     return h.response({ message: "Kategori berhasil diperbarui" }).code(200);
   } catch (error) {
     return h.response({ error: error.message }).code(500);
@@ -127,6 +146,15 @@ export const restoreCategory = async (request, h) => {
 
     // Set status kembali ke yes
     await category.update({ is_active: "yes" });
+
+    // LOG SUCCESS
+    await logActivity(
+      request,
+      "Category",
+      "Restore",
+      `Memulihkan kategori ID ${id}`,
+      "Success"
+    );
 
     return h.response({ message: "Kategori berhasil dipulihkan" }).code(200);
   } catch (error) {
@@ -155,6 +183,13 @@ export const deleteCategory = async (request, h) => {
     // Soft Delete jika masih aktif
     if (category.is_active === "yes") {
       await category.update({ is_active: "no" });
+      await logActivity(
+        request,
+        "Category",
+        "Archive",
+        `Arsip kategori ID ${id}`,
+        "Success"
+      );
       return h
         .response({ message: "Kategori berhasil diarsipkan (Soft Delete)" })
         .code(200);
@@ -162,6 +197,13 @@ export const deleteCategory = async (request, h) => {
     // Hard Delete jika sudah nonaktif
     else {
       await category.destroy();
+      await logActivity(
+        request,
+        "Category",
+        "Delete",
+        `Hapus permanen kategori ID ${id}`,
+        "Success"
+      );
       return h
         .response({ message: "Kategori berhasil dihapus permanen" })
         .code(200);

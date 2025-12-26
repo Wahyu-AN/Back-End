@@ -7,6 +7,7 @@ import Category from "../models/categories.js";
 import { sequelize } from "../config/database.js";
 import Boom from "@hapi/boom";
 import { Op } from "sequelize";
+import { logActivity } from "../utils/activityLogger.js"; // IMPORT LOGGER
 
 export const InventoryController = {
   // ============================================================
@@ -127,6 +128,18 @@ export const InventoryController = {
       }
 
       await t.commit();
+
+      // CATAT LOG
+      await logActivity(
+        request,
+        "Inventaris",
+        "Transfer Stok",
+        `Transfer ${items.length} item ke lokasi ID ${targetLocationId} (${
+          targetLoc.name
+        }). Note: ${remarks || "-"}`,
+        "Success"
+      );
+
       return h
         .response({
           message: `Berhasil memindahkan ${movedCount} item ke ${targetLoc.name}.`,
@@ -135,6 +148,13 @@ export const InventoryController = {
     } catch (error) {
       await t.rollback();
       console.error("[Inventory Error] Move Items:", error);
+      await logActivity(
+        request,
+        "Inventaris",
+        "Transfer Stok",
+        `Gagal Transfer: ${error.message}`,
+        "Failed"
+      );
       return Boom.internal(error.message);
     }
   },

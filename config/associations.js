@@ -11,6 +11,7 @@ import Color from "../models/colors.js";
 import ProductItem from "../models/product_items.js";
 import ProductItemStatusHistory from "../models/product_item_status_history.js";
 import ItemLocationHistory from "../models/item_location_history.js";
+import AuditLog from "../models/audit_log.js";
 
 export const defineAssociations = () => {
   // ================= USER & AUTH =================
@@ -106,4 +107,8 @@ export const defineAssociations = () => {
     as: "ToLocation",
     foreignKey: "to_location_id",
   });
+
+  // --- NEW AUDIT LOG ASSOCIATION ---
+  User.hasMany(AuditLog, { foreignKey: "user_id", onDelete: "SET NULL" });
+  AuditLog.belongsTo(User, { foreignKey: "user_id" });
 };

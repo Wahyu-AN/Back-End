@@ -1,5 +1,6 @@
 import Boom from "@hapi/boom";
 import { FooterModel } from "../models/footerModels.js";
+import { logActivity } from "../utils/activityLogger.js"; // IMPORT LOGGER
 
 export const FooterController = {
   async getAll(request, h) {
@@ -59,6 +60,16 @@ export const FooterController = {
       }
 
       const insertId = await FooterModel.create(data);
+
+      // LOG SUCCESS
+      await logActivity(
+        request,
+        "CMS",
+        "Create Footer",
+        `Membuat konten footer baru`,
+        "Success"
+      );
+
       return h.response({ success: true, id: insertId }).code(201);
     } catch (err) {
       console.error(err);
@@ -89,6 +100,16 @@ export const FooterController = {
       }
 
       await FooterModel.update(id, data);
+
+      // LOG SUCCESS
+      await logActivity(
+        request,
+        "CMS",
+        "Update Footer",
+        `Update footer ID ${id}`,
+        "Success"
+      );
+
       return h.response({ success: true, message: "Updated" }).code(200);
     } catch (err) {
       console.error(err);
@@ -113,6 +134,16 @@ export const FooterController = {
       }
 
       await FooterModel.delete(id);
+
+      // LOG SUCCESS
+      await logActivity(
+        request,
+        "CMS",
+        "Delete Footer",
+        `Hapus footer ID ${id}`,
+        "Success"
+      );
+
       return h.response({ success: true, message: "Deleted" }).code(200);
     } catch (err) {
       console.error(err);

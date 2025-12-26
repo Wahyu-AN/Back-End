@@ -1,5 +1,6 @@
 import { CollectionHeaderModel } from "../models/CollectionHeader.js";
 import Boom from "@hapi/boom";
+import { logActivity } from "../utils/activityLogger.js"; // IMPORT LOGGER
 
 export const CollectionHeaderController = {
   // Public View (Header Aktif)
@@ -34,6 +35,16 @@ export const CollectionHeaderController = {
       }
 
       await CollectionHeaderModel.create({ title, subtitle, status });
+
+      // LOG SUCCESS
+      await logActivity(
+        request,
+        "CMS",
+        "Create Header",
+        `Membuat header baru: ${title}`,
+        "Success"
+      );
+
       return h.response({ msg: "Header created successfully" }).code(201);
     } catch (error) {
       console.error(error);
@@ -52,6 +63,16 @@ export const CollectionHeaderController = {
       }
 
       await CollectionHeaderModel.update(id, { title, subtitle, status });
+
+      // LOG SUCCESS
+      await logActivity(
+        request,
+        "CMS",
+        "Update Header",
+        `Update header ID ${id}`,
+        "Success"
+      );
+
       return h.response({ msg: "Header updated successfully" }).code(200);
     } catch (error) {
       console.error(error);
@@ -73,6 +94,16 @@ export const CollectionHeaderController = {
       }
 
       await CollectionHeaderModel.delete(id);
+
+      // LOG SUCCESS
+      await logActivity(
+        request,
+        "CMS",
+        "Delete Header",
+        `Hapus header ID ${id}`,
+        "Success"
+      );
+
       return h.response({ msg: "Header deleted" }).code(200);
     } catch (error) {
       console.error(error);

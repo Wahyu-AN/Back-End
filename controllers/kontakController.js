@@ -3,6 +3,7 @@ import path from "path";
 import Boom from "@hapi/boom";
 import { KontakModel } from "../models/kontakModels.js";
 import { fileURLToPath } from "url";
+import { logActivity } from "../utils/activityLogger.js"; // IMPORT LOGGER
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -114,6 +115,16 @@ export const KontakController = {
       }
 
       const insertId = await KontakModel.create(data);
+
+      // LOG SUCCESS
+      await logActivity(
+        request,
+        "CMS",
+        "Create Kontak",
+        `Membuat konten Kontak baru`,
+        "Success"
+      );
+
       return h
         .response({
           success: true,
@@ -171,6 +182,16 @@ export const KontakController = {
       }
 
       await KontakModel.update(id, data);
+
+      // LOG SUCCESS
+      await logActivity(
+        request,
+        "CMS",
+        "Update Kontak",
+        `Update konten Kontak ID ${id}`,
+        "Success"
+      );
+
       return h
         .response({ success: true, message: "Updated successfully" })
         .code(200);
@@ -199,6 +220,16 @@ export const KontakController = {
 
       // Hapus Data DB
       await KontakModel.delete(id);
+
+      // LOG SUCCESS
+      await logActivity(
+        request,
+        "CMS",
+        "Delete Kontak",
+        `Hapus konten Kontak ID ${id}`,
+        "Success"
+      );
+
       return h
         .response({ success: true, message: "Deleted successfully" })
         .code(200);

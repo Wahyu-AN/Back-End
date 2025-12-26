@@ -7,6 +7,7 @@ import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
 import { sequelize } from "../config/database.js"; // Import Baru untuk fn/col
+import { logActivity } from "../utils/activityLogger.js"; // IMPORT LOGGER
 
 // Setup Path untuk Upload
 const __filename = fileURLToPath(import.meta.url);
@@ -246,6 +247,15 @@ export const ProductController = {
         include: [Category, Color],
       });
 
+      // LOG SUCCESS
+      await logActivity(
+        request,
+        "Product",
+        "Create",
+        `Membuat produk: ${name} (${sku})`,
+        "Success"
+      );
+
       return h
         .response({ message: "Produk berhasil dibuat", data: fullProduct })
         .code(201);
@@ -353,6 +363,15 @@ export const ProductController = {
         }
       }
 
+      // LOG SUCCESS
+      await logActivity(
+        request,
+        "Product",
+        "Update",
+        `Update produk ID ${id}`,
+        "Success"
+      );
+
       return h.response({ message: "Produk berhasil diperbarui" }).code(200);
     } catch (error) {
       console.error("❌ Update Error:", error);
@@ -370,6 +389,16 @@ export const ProductController = {
       if (product.is_active === "yes") {
         // Soft Delete (Archive) - File tetap disimpan
         await product.update({ is_active: "no" });
+
+        // LOG SUCCESS
+        await logActivity(
+          request,
+          "Product",
+          "Archive",
+          `Arsip produk ID ${id}`,
+          "Success"
+        );
+
         return h.response({ message: "Produk berhasil diarsipkan" }).code(200);
       } else {
         // Hard Delete - Hapus File Foto
@@ -379,6 +408,16 @@ export const ProductController = {
 
         await Color.destroy({ where: { product_id: id } });
         await product.destroy();
+
+        // LOG SUCCESS
+        await logActivity(
+          request,
+          "Product",
+          "Delete",
+          `Hapus permanen produk ID ${id}`,
+          "Success"
+        );
+
         return h
           .response({
             message: "Produk dihapus permanen dari database & file storage",
@@ -398,6 +437,15 @@ export const ProductController = {
       if (!product) return Boom.notFound("Product not found");
 
       await product.update({ is_active: "yes" });
+
+      // LOG SUCCESS
+      await logActivity(
+        request,
+        "Product",
+        "Restore",
+        `Memulihkan produk ID ${id}`,
+        "Success"
+      );
 
       return h.response({ message: "Produk berhasil dipulihkan" }).code(200);
     } catch (error) {

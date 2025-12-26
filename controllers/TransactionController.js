@@ -5,6 +5,7 @@ import Color from "../models/colors.js";
 import Location from "../models/locations.js";
 import { sequelize } from "../config/database.js";
 import Boom from "@hapi/boom";
+import { logActivity } from "../utils/activityLogger.js"; // IMPORT LOGGER
 
 export const TransactionController = {
   // 1. CREATE TRANSACTION (PENJUALAN)
@@ -79,6 +80,16 @@ export const TransactionController = {
       }
 
       await t.commit();
+
+      // LOG SUCCESS
+      await logActivity(
+        request,
+        "Transaction",
+        "Create",
+        `Transaksi Berhasil: ${trxRef}`,
+        "Success"
+      );
+
       return h
         .response({
           message: "Transaksi berhasil disimpan",
@@ -88,6 +99,13 @@ export const TransactionController = {
     } catch (error) {
       await t.rollback();
       console.error("Create Transaction Error:", error);
+      await logActivity(
+        request,
+        "Transaction",
+        "Create",
+        `Transaksi Gagal: ${error.message}`,
+        "Failed"
+      );
       return Boom.badRequest(error.message);
     }
   },

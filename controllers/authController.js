@@ -3,6 +3,7 @@ import User from "../models/user.js";
 import { encrypt, decrypt } from "../utils/cryptoUtils.js";
 import { sendResetEmail } from "../utils/emailUtils.js";
 import crypto from "crypto";
+import { logActivity } from "../utils/activityLogger.js"; // IMPORT LOGGER
 
 // =======================
 // IMPORT MODEL TAMBAHAN
@@ -35,6 +36,17 @@ export const register = async (request, h) => {
       role: userRole,
     });
 
+    // LOG REGISTER
+    // Kita mock request.auth agar tercatat ID user baru (opsional) atau biarkan sistem baca sebagai Guest
+    // Di sini kita biarkan Guest tapi detail mencatat email
+    await logActivity(
+      request,
+      "Auth",
+      "Register",
+      `Registrasi user baru: ${email}`,
+      "Success"
+    );
+
     return h
       .response({
         message: "Registrasi berhasil!",
@@ -43,6 +55,13 @@ export const register = async (request, h) => {
       .code(201);
   } catch (error) {
     console.error("Register error:", error);
+    await logActivity(
+      request,
+      "Auth",
+      "Register",
+      `Gagal register email ${email}: ${error.message}`,
+      "Failed"
+    );
     return h.response({ error: error.message }).code(500);
   }
 };
@@ -85,6 +104,14 @@ export const login = async (request, h) => {
     }
 
     if (!foundUser) {
+      // LOG FAILED
+      await logActivity(
+        request,
+        "Auth",
+        "Login",
+        `Gagal login: Email/Pass salah (${email})`,
+        "Failed"
+      );
       return h.response({ error: "Email atau password salah" }).code(401);
     }
 
@@ -98,6 +125,13 @@ export const login = async (request, h) => {
         foundUser.AdminStatus && foundUser.AdminStatus.is_active === "yes";
 
       if (!isActive) {
+        await logActivity(
+          request,
+          "Auth",
+          "Login",
+          `Gagal login: Admin Nonaktif (${email})`,
+          "Failed"
+        );
         return h
           .response({
             error:
@@ -123,6 +157,23 @@ export const login = async (request, h) => {
       },
       process.env.JWT_SECRET,
       { expiresIn: "1d" }
+    );
+
+    // CATAT LOG LOGIN (WORKAROUND AGAR USER ID TERCATAT)
+    // Karena request.auth belum ada (ini endpoint public), kita inject manual untuk logger
+    request.auth = {
+      credentials: {
+        id: foundUser.id,
+        nama_user: decrypt(foundUser.nama_user),
+        role: finalRole,
+      },
+    };
+    await logActivity(
+      request,
+      "Auth",
+      "Login",
+      `User ${finalRole} login dari ${outletName || "Unknown"}`,
+      "Success"
     );
 
     return h
@@ -199,6 +250,13 @@ export const forgotPassword = async (request, h) => {
     }
 
     if (!foundUser) {
+      await logActivity(
+        request,
+        "Auth",
+        "Forgot Pass",
+        `Gagal: Email tak ditemukan (${email})`,
+        "Failed"
+      );
       return h.response({ error: "Email tidak ditemukan" }).code(404);
     }
 
@@ -216,6 +274,15 @@ export const forgotPassword = async (request, h) => {
     )}`;
 
     await sendResetEmail(email, resetLink);
+
+    // LOG SUCCESS
+    await logActivity(
+      request,
+      "Auth",
+      "Forgot Pass",
+      `Mengirim link reset ke ${email}`,
+      "Success"
+    );
 
     return h
       .response({
@@ -245,6 +312,13 @@ export const resetPassword = async (request, h) => {
     });
 
     if (!user) {
+      await logActivity(
+        request,
+        "Auth",
+        "Reset Pass",
+        "Gagal: Token invalid",
+        "Failed"
+      );
       return h
         .response({ error: "Token tidak valid atau sudah kedaluwarsa" })
         .code(400);
@@ -254,6 +328,13 @@ export const resetPassword = async (request, h) => {
       user.reset_token_expires_at &&
       new Date(user.reset_token_expires_at) < new Date()
     ) {
+      await logActivity(
+        request,
+        "Auth",
+        "Reset Pass",
+        "Gagal: Token expired",
+        "Failed"
+      );
       return h.response({ error: "Token sudah kedaluwarsa" }).code(400);
     }
 
@@ -264,6 +345,22 @@ export const resetPassword = async (request, h) => {
       reset_token: null,
       reset_token_expires_at: null,
     });
+
+    // LOG SUCCESS - Inject ID
+    request.auth = {
+      credentials: {
+        id: user.id,
+        nama_user: decrypt(user.nama_user),
+        role: user.role,
+      },
+    };
+    await logActivity(
+      request,
+      "Auth",
+      "Reset Pass",
+      "Berhasil reset password",
+      "Success"
+    );
 
     return h.response({ message: "Password berhasil diperbarui!" }).code(200);
   } catch (error) {
@@ -324,6 +421,13 @@ export const googleLogin = async (request, h) => {
     }
 
     if (!existingUser) {
+      await logActivity(
+        request,
+        "Auth",
+        "Google Login",
+        `Gagal: Email tak terdaftar (${email})`,
+        "Failed"
+      );
       return h
         .response({ success: false, message: "Akun Google belum terdaftar." })
         .code(400);
@@ -339,6 +443,13 @@ export const googleLogin = async (request, h) => {
         existingUser.AdminStatus.is_active === "yes";
 
       if (!isActive) {
+        await logActivity(
+          request,
+          "Auth",
+          "Google Login",
+          `Gagal: Admin Nonaktif (${email})`,
+          "Failed"
+        );
         return h
           .response({
             success: false,
@@ -364,6 +475,22 @@ export const googleLogin = async (request, h) => {
       },
       process.env.JWT_SECRET,
       { expiresIn: "2h" }
+    );
+
+    // LOG SUCCESS - Inject ID
+    request.auth = {
+      credentials: {
+        id: existingUser.id,
+        nama_user: decrypt(existingUser.nama_user || name),
+        role: existingUser.role,
+      },
+    };
+    await logActivity(
+      request,
+      "Auth",
+      "Google Login",
+      "Login via Google berhasil",
+      "Success"
     );
 
     return h.response({
@@ -415,6 +542,14 @@ export const registerWithGoogle = async (req, h) => {
       role: "Pengunjung",
       google: true,
     });
+
+    await logActivity(
+      req,
+      "Auth",
+      "Google Register",
+      `Register user baru via Google: ${email}`,
+      "Success"
+    );
 
     return h.response({
       success: true,

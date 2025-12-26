@@ -1,4 +1,5 @@
 import Location from "../models/locations.js";
+import { logActivity } from "../utils/activityLogger.js"; // IMPORT LOGGER
 
 // --- HELPER: SANITASI INPUT ---
 // Mengubah string kosong "" menjadi null agar database tidak error
@@ -53,6 +54,15 @@ export const LocationController = {
         is_active: "yes", // Default aktif
         users_id: user.id, // ID pembuat diambil dari token
       });
+
+      // LOG SUCCESS
+      await logActivity(
+        request,
+        "Location",
+        "Create",
+        `Membuat lokasi: ${cleanData.name}`,
+        "Success"
+      );
 
       return h
         .response({
@@ -118,6 +128,15 @@ export const LocationController = {
       const cleanData = sanitizePayload(request.payload);
       await location.update(cleanData);
 
+      // LOG SUCCESS
+      await logActivity(
+        request,
+        "Location",
+        "Update",
+        `Update lokasi ID ${id}`,
+        "Success"
+      );
+
       return h
         .response({
           message: "Lokasi berhasil diperbarui",
@@ -152,6 +171,15 @@ export const LocationController = {
 
       await location.update({ is_active: "no" });
 
+      // LOG SUCCESS
+      await logActivity(
+        request,
+        "Location",
+        "Deactivate",
+        `Nonaktifkan lokasi ID ${id}`,
+        "Success"
+      );
+
       return h.response({ message: "Lokasi dinonaktifkan" }).code(200);
     } catch (error) {
       console.error("[ERROR SOFT DELETE]", error);
@@ -181,6 +209,15 @@ export const LocationController = {
 
       await location.update({ is_active: "yes" });
 
+      // LOG SUCCESS
+      await logActivity(
+        request,
+        "Location",
+        "Restore",
+        `Memulihkan lokasi ID ${id}`,
+        "Success"
+      );
+
       return h.response({ message: "Lokasi dipulihkan" }).code(200);
     } catch (error) {
       console.error("[ERROR RESTORE]", error);
@@ -209,6 +246,15 @@ export const LocationController = {
       }
 
       await location.destroy();
+
+      // LOG SUCCESS
+      await logActivity(
+        request,
+        "Location",
+        "Delete",
+        `Hapus permanen lokasi ID ${id}`,
+        "Success"
+      );
 
       return h.response({ message: "Lokasi dihapus permanen" }).code(200);
     } catch (error) {

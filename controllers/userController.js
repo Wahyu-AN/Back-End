@@ -5,6 +5,8 @@ import { decrypt } from "../utils/cryptoUtils.js";
  * Mengambil data user berdasarkan ID
  * (Hanya bisa diakses oleh user itu sendiri atau Super_Admin
  * berkat middleware 'restrictToOwner')
+ * * Note: Controller ini hanya Read-Only (GET), jadi tidak perlu dicatat di Audit Log
+ * untuk menghindari log spam.
  */
 export const getUserById = async (request, h) => {
   try {
